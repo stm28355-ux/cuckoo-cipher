@@ -12,7 +12,7 @@ import { tasteOf } from '../core/owls.js';
 const $tree = document.getElementById('tree'); const $hud = document.getElementById('hud');
 let art = null; let k = 1; let kx = 1;
 export function setArt(a) { art = a; }
-function measure() { const w = innerWidth; kx = w < 760 ? 0.62 : 1; k = w < 760 ? Math.max(0.52, w / 680) : Math.max(w / 1120 < 1 ? w / 1120 : 1, w / W); }
+function measure() { const w = innerWidth; kx = w < 760 ? 0.59 : 1; k = w < 760 ? Math.max(0.52, w / 680) : Math.max(w / 1120 < 1 ? w / 1120 : 1, w / W); }
 const X = (x) => `calc(50% + ${(x * k * kx).toFixed(1)}px)`; const Y = (y) => `${(y * k).toFixed(1)}px`;
 
 export function buildTree() {

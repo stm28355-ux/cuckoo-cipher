@@ -1,4 +1,5 @@
 // 画面の入口。押した物を1か所で受け、木の全景（tree）と近づいた画面（scene）を行き来する。
+import { earSongs } from '../core/ear.js';
 import * as G from '../core/game.js';
 import { solve } from '../core/chain.js';
 import { FAM } from '../core/birds.js';
@@ -94,22 +95,23 @@ function dawn() { leave(); T.scrollToY(260, false); document.body.classList.add(
 let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { fit(); const y = $tree.scrollTop / $tree.scrollHeight; T.buildTree(); $tree.scrollTop = y * $tree.scrollHeight; if (view === 'listen') L.render(); else if (view === 'first') F.render(); else if (view === 'chain') C.render(); }, 160); });
 
 // ── 確かめの場面（?test=名前）
-const know = (s, ids) => { for (const id of ids) { for (const x of [[1, 3, 2], [4, 2, 5, 1], [3, 3, 1]]) s = G.sing(s, 'bird', id, x).s; s = { ...s, birds: { ...s.birds, [id]: { ...s.birds[id], known: true, got: 4 } } }; } return s; };
+const know = (s, ids) => { for (const id of ids) { const ear = G.earOf(s, 'bird', id); for (const x of ear ? earSongs(ear).filter((v) => v.length === 3).filter((_, i, a) => i % Math.ceil(a.length / 3) === 1) : [[1, 3, 2], [4, 2, 5, 1], [3, 3, 1]]) s = G.sing(s, 'bird', id, x).s; s = { ...s, birds: { ...s.birds, [id]: { ...s.birds[id], known: true, got: 4 } } }; } return s; };
 function upTo(h, { all = false } = {}) { // 高さ h まで登った状態
   let s = G.newGame(1); const t = G.treeOf(s);
   for (let n = 1; n <= h; n++) { s = know(s, t.free[n].filter(() => n < h || all)); if (n < h || all) { t.buds.forEach((b, i) => { if (b.h === n) { const sol = solve({ src: b.src, goal: b.goal, k: b.k, birds: G.chainers(s), vars: t.vars, fixed: b.fixed, limit: 1 })[0] ?? b.sol; s = { ...s, buds: s.buds.map((x, j) => (j === i ? { ...x, open: true, ids: sol } : x)) }; } }); s = know(s, t.buds.filter((b) => b.h === n).map((b) => b.opens)); for (const x of [[1, 3, 5], [5, 1], [2, 2, 4], [4, 3, 1, 1]]) s = G.sing(s, 'owl', n - 1, x).s; s = { ...s, owls: s.owls.map((o, i) => (i === n - 1 ? { ...o, known: true, got: 6 } : o)) }; } }
   return s;
 }
 const go = (s, a) => { app.s = s; app.book.games[app.book.cur] = s; T.buildTree(); T.goTask(false); if (a) { const [x, ...r] = a.split(':'); DO[x](...r); } };
+const heard = (s, id, list) => { const p = G.earOf(s, 'bird', id)?.pipes; return p ? list.map((x) => x.map((v) => p[(v - 1) % p.length])) : list; }; // その鳥が聞いてくれる歌に
 const songs = (s, kind, id, list, by) => list.reduce((x, n) => G.sing(x, kind, id, n, by).s, s);
 scene('start', '始まり', () => () => go(G.newGame(1)));
-scene('play', '鳥に聞かせている所', () => () => go(songs(upTo(2), 'bird', G.treeOf(app.s).free[2][0], [[1, 2, 3], [3, 3, 5, 1], [2, 4, 4, 4], [5, 5, 2, 1, 1]]), `bird:${G.treeOf(app.s).free[2][0]}`));
+scene('play', '鳥に聞かせている所', () => () => go(songs(upTo(2), 'bird', G.treeOf(app.s).free[2][0], heard(app.s, G.treeOf(app.s).free[2][0], [[1, 2, 3], [3, 3, 2, 1], [2, 3, 3, 3], [5, 5, 3, 1, 1]])), `bird:${G.treeOf(app.s).free[2][0]}`));
 const withEar = (key) => () => () => { let s = G.newGame(1); s = { ...s, owls: s.owls.map((o) => ({ ...o, known: true, got: 5 })), buds: s.buds.map((b) => ({ ...b, open: true })) }; const id = Object.keys(G.treeOf(s).ears).find((x) => G.treeOf(s).ears[x][key]); go(s, `bird:${id}`); const e = G.treeOf(s).ears[id]; L.view.comp.set(e.pipes ? [e.pipes[0], e.pipes[2]] : [2, 4]); };
 scene('earpipes', '葉のつまった管', withEar('pipes')); scene('earlen', '3音まで', withEar('len')); scene('earonce', '同じ管は1回', withEar('once'));
 scene('tree2', '2段目の木', () => () => go(upTo(2)));
 scene('tree4', '4段目の木', () => () => go(upTo(4)));
 scene('empty', '初めて聞く所', () => () => go(G.newGame(1), 'bird:suzume'));
-scene('exam', '確かめ', () => () => { go(songs(upTo(2), 'bird', G.treeOf(app.s).free[2][0], [[1, 2, 3], [3, 3, 5, 1]]), `bird:${G.treeOf(app.s).free[2][0]}`); L.doExam(); });
+scene('exam', '確かめ', () => () => { go(songs(upTo(2), 'bird', G.treeOf(app.s).free[2][0], heard(app.s, G.treeOf(app.s).free[2][0], [[1, 2, 3], [3, 3, 2, 1]])), `bird:${G.treeOf(app.s).free[2][0]}`); L.doExam(); });
 scene('learned', '見抜いた後', () => () => go(upTo(3), 'bird:kawasemi'));
 scene('owl', 'ふくろう', () => () => go(songs(upTo(2), 'owl', 1, [[1, 3, 5], [2, 2], [3, 1, 4, 4], [5, 4, 3], [1, 2, 1, 2], [3, 3, 3]]), 'owl:1'));
 scene('owlexam', 'ふくろうの確かめ', () => () => { go(songs(upTo(2), 'owl', 1, [[1, 3, 5], [2, 2], [3, 1, 4, 4], [5, 4, 3]]), 'owl:1'); L.doExam(); });
