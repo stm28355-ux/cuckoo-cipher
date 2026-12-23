@@ -68,6 +68,7 @@ async function runA() {
 }
 async function runB() {
   const p = await tab(ports[1]); const ev = (f) => p.evaluate(`(${f})()`); const key = async (k, code = k) => { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: { Escape: 27, Enter: 13, Backspace: 8 }[k] ?? k.charCodeAt(0), text: k.length === 1 ? k : k === 'Enter' ? '\r' : undefined }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code }); await sleep(30); };
+  const at = (sel) => p.evaluate(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); const mouse = (type, [x, y], b = 1) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: b, clickCount: 1 });
   await p.open('?test=empty');
   for (const k of ['1', '3', '5', 'Backspace', '2']) await key(k); ok('B キーで 1・3・2 が入る', await ev(() => window.__see.L.view.comp.notes.join('') === '132'));
   await key('Enter'); await ev(() => window.__t.idle()); ok('B Enter で 歌を聞かせる', await ev(() => window.__app.s.birds.suzume.log.length === 1));
@@ -78,9 +79,12 @@ async function runB() {
   ok('B ヒントは 1回目が種類・2回目から歌', await ev(async () => { const { tap, $ } = window.__t; await tap('[data-act=hint]'); const a = $('.say').textContent; await tap('[data-act=hint]'); return /順番/.test(a) && /この歌/.test($('.say').textContent) && window.__see.L.view.comp.notes.length > 2; }));
   ok('B 答えを見るは 2回押し', await ev(async () => { const { tap } = window.__t; await tap('[data-act=giveup]'); const a = window.__app.s.birds.suzume.known; await tap('[data-act=giveup]'); return !a && window.__app.s.birds.suzume.known && window.__app.s.birds.suzume.got === 0; }));
   ok('B 見抜いた後も また歌を聞かせられる', await ev(async () => { const { tap, pipe, $ } = window.__t; await tap('[data-act=again]'); await pipe([1, 2]); await tap('[data-act=sing]'); const n = window.__app.s.birds.suzume.log.length; await tap('[data-act=card]'); return n >= 3 && !!$('.rule'); }));
+  await key('Escape'); await sleep(900);
+  const press = async (sel) => { const xy = await at(sel); await mouse('mousePressed', xy); await mouse('mouseReleased', xy, 0); await sleep(120); };
+  await press('[data-act="bird:shijukara"]'); for (const k of ['2', '4']) await key(k); await press('[data-pipe="1"]'); await key('Enter'); await ev(() => window.__t.idle());
+  ok('B マウスで押した後の Enter も「歌を聞かせる」', await ev(() => window.__app.s.birds.shijukara?.log.map((e) => e.in.join('')).join() === '241'));
   await key('Escape'); ok('B Esc で 木へもどる', await ev(() => document.body.dataset.screen === 'tree'));
   await p.open('?test=bud');
-  const at = (sel) => p.evaluate(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); const mouse = (type, [x, y], b = 1) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: b, clickCount: 1 });
   const drag = async (a, b) => { const [p1, p2] = [await at(a), await at(b)]; await mouse('mousePressed', p1); for (let i = 1; i <= 6; i++) await mouse('mouseMoved', [p1[0] + ((p2[0] - p1[0]) * i) / 6, p1[1] + ((p2[1] - p1[1]) * i) / 6]); await mouse('mouseReleased', p2, 0); await sleep(120); };
   const ids = () => p.evaluate('window.__see.C.cv.ids.join()');
   await drag('[data-pal=shijukara]', '[data-perch="1"]'); ok('B ドラッグで 枝にとまる', (await ids()) === 'suzume,shijukara', await ids());

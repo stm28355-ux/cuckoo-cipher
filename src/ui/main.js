@@ -30,7 +30,7 @@ fit();
 window.addEventListener('keydown', wake); window.addEventListener('pointerdown', wake);
 
 // 画面を移る道は、この2つだけ
-function enter(name, open) { skip(); view = name; $scene.hidden = false; $scene.className = `v-${name}`; $scene.scrollTop = 0; document.body.dataset.screen = name; open($scene); play('page'); }
+function enter(name, open) { skip(); document.activeElement?.blur?.(); view = name; $scene.hidden = false; $scene.className = `v-${name}`; $scene.scrollTop = 0; document.body.dataset.screen = name; open($scene); play('page'); }
 function leave() { skip(); if (view === 'tree') return; const from = view; view = 'tree'; if (app.s.exam) set(G.leaveExam(app.s)); $scene.hidden = true; $scene.innerHTML = ''; document.body.dataset.screen = 'tree'; T.drawTree(); if (from !== 'book') T.goTask(); play('page'); }
 
 const twice = (el, key, text, fn) => { const now = performance.now(); if (now - (armed[key] ?? -1e9) < 3500) { armed[key] = -1e9; fn(); } else { armed[key] = now; const sp = el.querySelector('span') ?? el; sp.textContent = text; play('press'); } };
@@ -49,6 +49,7 @@ function fogPlace(id, at = null) { const v = L.view; const n = G.treeOf(app.s).f
 function fogPerch(i) { const ids = [...L.view.ids]; ids[i] = null; L.setIds(ids); play('press'); }
 
 document.addEventListener('click', (e) => {
+  if (e.detail > 0) document.activeElement?.blur?.(); // マウスで押したボタンに印が残ると、次の Enter がそのボタンをもう一度押す
   if (drag.moved) return;
   const comp = view === 'listen' ? L.view.comp : view === 'first' ? F.fv.comp : null;
   if (busy()) { skip(); if (!e.target.closest('[data-act=back]')) return; }
