@@ -17,7 +17,7 @@ const narrow = () => innerWidth < 760;
 const S = () => (narrow() ? { cell: 17, r: 7.6, step: 5.6 } : { cell: 24, r: 10, step: 7 });
 export const strip = (song, cols = song.length, o = {}) => { const z = S(); const cell = song.length > 13 ? Math.max(9, (narrow() ? 200 : 316) / song.length) : z.cell; const r = Math.min(z.r, cell * 0.46); return song.length ? staff(song, { ...z, cell, r, cols: Math.max(cols, song.length), num: r > 7, ...o }) : '<em class="hush">しーん</em>'; };
 
-export const view = { kind: null, id: null, comp: null, mode: 'try', msg: '', last: null, cat: null, by: null, sort: [], ids: [], card: false };
+export const view = { kind: null, id: null, comp: null, mode: 'try', msg: '', last: null, by: null, sort: [], ids: [], card: false };
 let $ = null;
 const P = () => G.probeOf(app.s, view.kind, view.id);
 
@@ -26,20 +26,24 @@ const tryComp = (notes = []) => new Composer({ max: G.MAX_SONG, notes, ear: G.ea
 const examComp = () => new Composer({ max: 12, onChange: () => buttons() });
 export function openListen(kind, id, el) {
   const s = app.s; $ = el;
-  Object.assign(view, { kind, id, mode: s.exam && s.exam.kind === kind && s.exam.id === id ? 'exam' : 'try', msg: '', last: null, cat: null, by: view.kind === kind && view.id === id ? view.by : null, sort: [], ids: [], card: false, again: false });
+  Object.assign(view, { kind, id, mode: s.exam && s.exam.kind === kind && s.exam.id === id ? 'exam' : 'try', msg: '', last: null, by: view.kind === kind && view.id === id ? view.by : null, sort: [], ids: [], card: false, again: false });
   if (s.exam && view.mode !== 'exam') set(G.leaveExam(s));
   if (view.mode === 'exam' && kind === 'owl') view.sort = app.s.exam.qs.map(() => null);
   view.comp = view.mode === 'exam' ? examComp() : tryComp(P().log.at(-1)?.in ?? []);
   if (FAM[id]?.mimic && !view.by) view.by = G.leaders(s)[0] ?? G.chainers(s).find((x) => x !== id) ?? null;
+  if (kind === 'fog') view.ids = G.treeOf(s).fogs[id].chain.map((b, i) => (i < G.fogShown(s, id) ? b : null)); // ヒントで見えた鳥は とまったまま
   render();
 }
 const isFog = () => view.kind === 'fog';
 const art = () => (view.kind === 'bird' ? birdSvg(view.id) : view.kind === 'owl' ? owlSvg(view.id) : fogSvg({ birds: G.treeOf(app.s).fogs[view.id].chain.length }));
 
+const fogAll = () => isFog() && G.fogShown(app.s, view.id) >= G.treeOf(app.s).fogs[view.id].chain.length; // 全部見せたら ヒントはおしまい
 function firstWords() {
   const p = P(); const n = p.log.length;
   if (view.msg) return view.msg;
   if (p.known) return '';
+  if (isFog() && !G.fogReady(app.s, view.id)) return 'まだ 会っていない鳥が 霧の中に いるみたい';
+  if (n && p.hints && !isFog()) return `ヒント：${G.hintText(app.s, view.kind, view.id)}`; // 木の実を払った文は 消さない
   if (view.kind === 'owl') return n ? (n < 3 ? 'うなずく歌と 首をふる歌。何が違う？' : '') : '歌を聞いて うなずくか 首をふるだけ。どんな歌が好き？';
   if (isFog()) return n ? '' : '知っている鳥が 霧の中に 並んでいる。だれが どの順で？';
   if (FAM[view.id].mimic) return n ? '' : 'この鳥は 前の鳥の歌を 聞いている';
@@ -88,7 +92,7 @@ function workHtml() {
   if (view.card || (p.known && !view.again)) return `${ruleCard(view.kind, view.id)}<div class="btns"><button class="lf main" data-act="back"><span>木へもどる</span></button><button class="lf sub" data-act="again"><span>また歌を聞かせる</span></button></div>`;
   if (isFog() && view.mode === 'row') return `${chainHtml({ k: G.treeOf(s).fogs[view.id].chain.length, ids: view.ids, small: true })}<div class="btns"><button class="lf main" data-act="fogguess"><span>この並びだ！</span></button><button class="lf sub" data-act="mode:try"><span>歌を聞かせる</span></button></div>${paletteHtml(view.ids)}`;
   const mimic = view.kind === 'bird' && FAM[view.id].mimic;
-  return `${mimic ? `<div class="byline"><b>前にとまる鳥</b><button class="bybtn" data-act="by">${view.by ? birdSvg(view.by) + `<span>${FAM[view.by].name}<i class="tag">${G.varOf(s, view.by).tag}</i></span>` : ''}</button></div>` : ''}${view.comp.html()}<div class="btns"><button class="lf main" data-act="sing"><span>歌を聞かせる</span></button>${p.known ? '' : isFog() ? '<button class="lf hot" data-act="mode:row"><span>並びを当てる</span></button>' : '<button class="lf hot" data-act="exam"><span>見抜いた！</span></button>'}${p.known ? '<button class="lf sub" data-act="card"><span>癖を見る</span></button>' : `<button class="lf sub" data-act="hint"><span>${icon('hint')}ヒント${G.hintFree(s, view.kind, view.id) ? '' : `<i class="cost">${berrySvg(true)}−2</i>`}</span></button>${p.hints >= 2 ? '<button class="lf sub giveup" data-act="giveup"><span>答えを見る</span></button>' : ''}`}</div>`;
+  return `${mimic ? `<div class="byline"><b>前にとまる鳥</b><button class="bybtn" data-act="by">${view.by ? birdSvg(view.by) + `<span>${FAM[view.by].name}<i class="tag">${G.varOf(s, view.by).tag}</i></span>` : ''}</button></div>` : ''}${view.comp.html()}<div class="btns"><button class="lf main" data-act="sing"><span>歌を聞かせる</span></button>${p.known ? '' : isFog() ? '<button class="lf hot" data-act="mode:row"><span>並びを当てる</span></button>' : '<button class="lf hot" data-act="exam"><span>見抜いた！</span></button>'}${p.known ? '<button class="lf sub" data-act="card"><span>癖を見る</span></button>' : `<button class="lf sub" data-act="hint" ${fogAll() ? 'disabled' : ''}><span>${icon('hint')}ヒント${fogAll() || G.hintFree(s, view.kind, view.id) ? '' : `<i class="cost">${berrySvg(true)}−2</i>`}</span></button>${p.hints >= 2 ? '<button class="lf sub giveup" data-act="giveup"><span>答えを見る</span></button>' : ''}`}</div>`;
 }
 export function render() {
   if (!$ || !view.kind) return;
@@ -137,7 +141,7 @@ export async function doSing() {
 }
 export function doExam() {
   if (busy()) return; const s = G.beginExam(app.s, view.kind, view.id); if (!s.exam) return;
-  set(s); play('page'); view.mode = 'exam'; view.msg = ''; view.cat = null; view.sort = s.exam.qs.map(() => null); view.comp = examComp(); render();
+  set(s); play('page'); view.mode = 'exam'; view.msg = ''; view.sort = s.exam.qs.map(() => null); view.comp = examComp(); render();
 }
 export async function doAnswer() {
   if (busy() || !view.comp.notes.length) return;
@@ -161,9 +165,11 @@ export async function doSort() {
   view.mode = 'try'; view.msg = `${r.right.filter((x) => !x).length}つ ちがった。答えは 右に 足したよ`; play('wrong'); view.comp = tryComp(); render(); act('shaking', 600);
 }
 function learned() { view.mode = 'try'; view.card = true; view.msg = view.kind === 'owl' ? '通ってよし。上の枝へ どうぞ' : view.kind === 'fog' ? '霧が 晴れた' : '友だちになった！'; render(); play('friend'); act('joy', 1200); petals($.querySelector('.actor'), 'party'); }
+let hintAt = -1e9;
 export function doHint() {
-  if (busy()) return; const r = G.hint(app.s, view.kind, view.id); set(r.s); play('page');
-  if (r.type === 'cat') { view.cat = r.cat; view.msg = `ヒント：${r.cat.text}`; render(); } else if (r.type === 'fog') { view.msg = `ヒント：${r.at + 1}羽目は ${FAM[r.bird].name}`; view.ids[r.at] = r.bird; render(); } else { view.msg = 'ヒント：この歌を 聞かせると よく分かる'; if (r.by) view.by = r.by; render(); view.comp.set(r.song); }
+  const now = performance.now(); if (busy() || now - hintAt < 900) return; hintAt = now; // 続けて押しても 2回分は払わない
+  const r = G.hint(app.s, view.kind, view.id); if (r.type === 'none') return; set(r.s); play('page');
+  if (r.type === 'cat') { view.msg = `ヒント：${r.text}`; render(); } else if (r.type === 'fog') { view.msg = `ヒント：${r.at + 1}羽目は ${FAM[r.bird].name}`; view.ids = view.ids.map((x, i) => (i === r.at ? r.bird : x === r.bird ? null : x)); render(); } else { view.msg = 'ヒント：この歌を 聞かせると よく分かる'; if (r.by) view.by = r.by; render(); view.comp.set(r.song); }
 }
 export function again() { view.again = true; view.card = false; view.comp = tryComp(P().log.at(-1)?.in ?? []); render(); }
 export function setBy(id) { view.by = id; render(); }

@@ -3,7 +3,7 @@ import * as G from '../core/game.js';
 import { FAM } from '../core/birds.js';
 import { tasteOf } from '../core/owls.js';
 import { FIRST_LEN, FOGS } from '../core/layout.js';
-import { app, set } from './app.js';
+import { app, set, persist } from './app.js';
 import { birdSvg, owlSvg, fogSvg, sunSvg } from './art.js';
 import { Composer, icon } from './compose.js';
 import { timeline, busy } from './anim.js';
@@ -21,16 +21,19 @@ const tag = (m) => (m.type === 'bird' ? G.varOf(app.s, m.id).tag : m.type === 'o
 const order = (s) => { const w = { fog: 0, bird: 0, owl: 1 }; return [...G.memos(s)].sort((a, b) => w[a.type] - w[b.type]); };
 export function openFirst(el) {
   $ = el; const ghosts = Object.fromEntries(G.shards(app.s).map((x) => [x.at, x.note])); fv.msg = '';
-  fv.comp = new Composer({ max: FIRST_LEN, notes: app.s.dawn ? G.treeOf(app.s).first : app.s.first, ghosts, onChange: () => { app.s.first = [...fv.comp.notes]; live(); } });
+  fv.comp = new Composer({ max: FIRST_LEN, notes: app.s.dawn ? G.treeOf(app.s).first : app.s.first, ghosts, onChange: () => { app.s.first = [...fv.comp.notes]; persist(); live(); } });
   render();
-  const c = $.querySelector('[data-fits]'); if (c) setTimeout(() => { fv.fits = G.fits(app.s); if (c.isConnected) c.textContent = num(fv.fits); }, 60); // 数えるのに少しかかるので、描いた後に
+}
+// あてはまる歌の数。数えるのに少しかかるので、描いた後に
+function countFits() {
+  const c = $.querySelector('[data-fits]'); if (c) setTimeout(() => { fv.fits = G.fits(app.s); if (c.isConnected) c.textContent = num(fv.fits); }, 60);
 }
 export function render() {
   const s = app.s; const ms = order(s); const total = G.treeOf(s).memo.length;
   $.innerHTML = `<section class="firstv${s.dawn ? ' dawn' : ''}" style="background-image:url(${app.close[5]})"><button class="lf back" data-act="back"><span>${icon('tree')}木へ</span></button>
     <div class="ls-left"><div class="nest">${sunSvg()}<h2>はじまりの歌</h2></div>${s.dawn ? '' : `<p class="fits"><b data-fits>…</b>通りの歌が あてはまる<span class="shn">こだまの かけら${[0, 1, 2].map((i) => `<i class="${i < s.echo.got ? 'on' : ''}"></i>`).join('')}</span></p>`}<p class="say wide" ${fv.msg || !ms.length ? '' : 'data-empty'}>${fv.msg || (ms.length ? '' : '8つの音の歌。だれかが 癖のついた形で 覚えているらしい')}</p>${fv.comp.html()}<div class="btns">${s.dawn ? '<button class="lf main" data-act="listenfirst"><span>もう一度 聞く</span></button><button class="lf sub" data-act="trees"><span>ほかの木へ</span></button>' : '<button class="lf main" data-act="trysong"><span>この歌を 歌う</span></button>'}</div></div>
     <div class="ls-right"><div class="log memos"><h3>みんなの 覚え<i>${ms.length} / ${total}</i></h3><p class="hint">濃い方が 覚え。薄い方は 作った歌を 同じ癖で 歌った形</p>${ms.map((m, i) => `<div class="mem m-${m.type}" data-mem="${i}"><span class="face">${who(m)}<i class="tag">${tag(m)}</i></span><span class="lines"><span class="heard">${Array.isArray(m.heard) ? strip(m.heard) : `<b class="yn ${m.heard ? 'y' : 'n'}">${icon(m.heard ? 'ok' : 'no')}${m.heard ? 'うなずいた' : '首をふった'}</b>`}</span><span class="now"></span></span><i class="ex o">${icon('ok')}</i></div>`).join('')}${ms.length < total ? `<div class="mem unknown"><span class="face"><b>？</b></span><span class="lines">覚えている者が あと ${total - ms.length}</span></div>` : ''}</div></div></section>`;
-  fv.comp.mount($); live();
+  fv.comp.mount($); live(); countFits();
 }
 // 今の歌を、それぞれの癖で歌うとどうなるか
 function live() {

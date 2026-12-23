@@ -123,7 +123,7 @@ export const FAMILIES = [
   { id: 'yamasemi', name: 'やませみ', h: 3, cat: 'next', variants: [
     V('fill', '間うめ', '音がとぶと 間の音を うめる', (s) => fill(s)),
     V('fillUp', '上り間', '上へとぶ時だけ 間の音を うめる', (s) => fill(s, (p, q) => q > p)),
-    VH('fillOne', '間に１つ', '音がとぶと 間の音を 1つだけ 足す', (s) => flat(s.map((p, i) => (i + 1 < s.length && Math.abs(s[i + 1] - p) >= 2 ? [p, p + Math.sign(s[i + 1] - p)] : [p])))),
+    VH('fillOne', '間に１つ', '音がとぶと 次の音へ 1つ近い音を はさむ', (s) => flat(s.map((p, i) => (i + 1 < s.length && Math.abs(s[i + 1] - p) >= 2 ? [p, p + Math.sign(s[i + 1] - p)] : [p])))),
     V('fillDown', '下り間', '下へとぶ時だけ 間の音を うめる', (s) => fill(s, (p, q) => q < p)),
   ] },
   { id: 'hojiro', name: 'ほおじろ', h: 3, cat: 'length', variants: [
@@ -203,6 +203,9 @@ export const FAMILIES = [
 ];
 export const FAM = Object.fromEntries(FAMILIES.map((f) => [f.id, f]));
 export const variantOf = (id, key) => FAM[id].variants.find((v) => v.key === key);
+// ヒントの文。種類の文では言い足りない癖だけ、別に書く
+const HINTS = { 'karasu:runMax': '前の音ぜんぶと くらべて 高さが変わる', 'karasu:runMin': '前の音ぜんぶと くらべて 高さが変わる', 'hachidori:toEnd': '決まった場所の音に 引かれて 高さが変わる', 'suzume:mirrorEcho': '音の順番が変わる。数も増える' };
+export const hintOf = (id, key) => HINTS[`${id}:${key}`] ?? CATS[catOf(id, key)].text;
 export const catOf = (id, key) => variantOf(id, key).cat ?? FAM[id].cat;
 
 // ことどり：heard＝前の鳥が聞いた歌、song＝前の鳥が歌った歌、f＝前の鳥の癖

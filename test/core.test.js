@@ -6,7 +6,7 @@ import { echoScore, perches, nextPerch } from '../src/core/echo.js';
 import { steps, through, solve, differ } from '../src/core/chain.js';
 import { TREES } from '../src/data/trees.js';
 import { fitsEar, earSongs, earWords } from '../src/core/ear.js';
-import { FAMILIES } from '../src/core/birds.js';
+import { FAMILIES, hintOf } from '../src/core/birds.js';
 
 const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(freeze); } return o; };
 const V = TREES[0].vars;
@@ -63,3 +63,10 @@ test('はじまりの歌：ちがう歌では朝が来ない。合う歌で朝�
   const s = G.newGame(1); assert.equal(G.tryFirst(s, [1, 1, 1, 1, 1, 1, 1, 1]).s.dawn, false); assert.equal(G.tryFirst(s, G.treeOf(s).first).s.dawn, true);
 });
 test('次にすることは いつも1つ出る（文は28字まで）', () => { for (const n of [1, 2, 3, 4]) { const t = G.nextTask(G.newGame(n)); assert.ok(t.text && [...t.text].length <= 28); } });
+test('同じ歌をもう一度：木の実は食べず、紙は1枚のまま一番新しい所へ（よたかは別）', () => {
+  let s = G.newGame(1); const a = G.sing(s, 'bird', 'suzume', [1, 2, 3]); s = G.sing(a.s, 'bird', 'suzume', [4, 4]).s; const r = G.sing(s, 'bird', 'suzume', [1, 2, 3]);
+  assert.deepEqual(r.out, a.out); assert.equal(r.s.birds.suzume.log.length, 2); assert.deepEqual(r.s.birds.suzume.log[1].in, [1, 2, 3]); assert.equal(r.s.birds.suzume.songs, 2); assert.equal(r.s.songs, s.songs);
+  s = { ...s, owls: s.owls.map((o) => ({ ...o, known: true })) }; for (let i = 0; i < 3; i++) s = G.sing(s, 'bird', 'yotaka', [1, 2, 3]).s; assert.equal(s.birds.yotaka.log.length, 3);
+});
+test('霧のヒント：全部の鳥を見せた後は、木の実を払わせない', () => { let s = G.newGame(1); s = { ...s, owls: s.owls.map((o) => ({ ...o, known: true })), buds: s.buds.map((b) => ({ ...b, open: true })) }; const k = G.treeOf(s).fogs[2].chain.length; for (let i = 0; i < k + 3; i++) s = G.hint(s, 'fog', 2).s; assert.equal(s.fogs[2].hints, k); assert.equal(G.fogShown(s, 2), k); });
+test('ヒントの文：どの癖にも ある', () => { for (const f of FAMILIES) for (const v of f.variants) assert.ok(hintOf(f.id, v.key).length > 4); });

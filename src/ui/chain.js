@@ -54,14 +54,14 @@ export function render() {
   } else {
     const t = G.treeOf(s); const e = cv.score ?? echoScore(f[0].end); const nx = nextPerch(G.berries(s)); const goals = t.echo.goals; const next = goals.find((g) => s.echo.best < g);
     head = `<div class="srcart">${dropSvg()}</div><div class="mid">${strip(t.drip)}</div>`;
-    body = `<div class="echo-top"><div class="score"><b data-score>${num(e.sum)}</b><span>ひびき</span></div><div class="score best"><b>${num(s.echo.best)}</b><span>一番のひびき</span></div><ol class="goals">${goals.map((g, i) => `<li class="${s.echo.best >= g ? 'got' : ''}">${icon('sun')}<b>${num(g)}</b></li>`).join('')}</ol><div class="howto">${stairSvg()}<p>低くならずに 続くほど 1音の重みが 上がる</p></div></div>${chainHtml({ k: K(), ids: cv.ids, head, cols, sel: cv.sel })}<div class="ending">${ribbon(f[0].end, 900, 70)}</div><div class="btns"><button class="lf main" data-act="flow" ${live().length ? '' : 'disabled'}><span>こだまを鳴らす</span></button><button class="lf sub" data-act="unperch"><span>みんな降ろす</span></button>${nx ? `<span class="nx">${berrySvg(true)}${G.berries(s)} / ${nx} で 止まり木が ふえる</span>` : ''}</div>${paletteHtml(cv.ids)}`;
-    title = cv.msg || (next ? `${num(next)} をこえると はじまりの歌の かけらが 返ってくる` : 'かけらは 全部 返ってきた。どこまで 響く？');
+    body = `<div class="echo-top"><div class="score"><b data-score>${num(e.sum)}</b><span>ひびき</span></div><div class="score best"><b>${num(s.echo.best)}</b><span>一番のひびき</span></div><ol class="goals">${goals.map((g, i) => `<li class="${s.echo.best >= g ? 'got' : ''}">${icon('sun')}<b>${num(g)}</b></li>`).join('')}</ol><div class="howto">${stairSvg()}<p>低くならずに 続くほど 1音の重みが 上がる</p></div></div>${chainHtml({ k: K(), ids: cv.ids, head, cols, sel: cv.sel })}<div class="ending">${ribbon(f[0].end, 900, 70)}</div><div class="btns"><button class="lf main" data-act="flow" ${live().length ? '' : 'disabled'}><span>こだまを鳴らす</span></button><b class="mini" data-score>${num(e.sum)}</b><button class="lf sub" data-act="unperch"><span>みんな降ろす</span></button>${nx ? `<span class="nx">${berrySvg(true)}${G.berries(s)} / ${nx} で 止まり木が ふえる</span>` : ''}</div>${paletteHtml(cv.ids)}`;
+    title = cv.msg || (next ? `${num(next)} に とどくと はじまりの歌の かけらが 返ってくる` : 'かけらは 全部 返ってきた。どこまで 響く？');
   }
   const h = isBud ? BUDS[cv.i].h : 2; const keep = $.querySelector('.palette')?.scrollTop ?? 0; const top = $.scrollTop;
   $.innerHTML = `<section class="chainv k-${cv.mode}" style="background-image:url(${app.close[h]})"><button class="lf back" data-act="back"><span>${icon('tree')}木へ</span></button><h2 class="cap">${title ? `<span class="say">${title}</span>` : isBud ? (cv.done ? `${FAM[bud().opens].name}が 目を覚ました` : bud().src.length > 1 ? '同じ並びで 2つの歌を 変えよう' : Object.keys(bud().fixed).length ? '先にとまっている鳥と 一緒に 変えよう' : '左の歌を 右の歌に 変えよう') : 'こだま谷'}</h2>${body}</section>`;
   const p = $.querySelector('.palette'); if (p) p.scrollTop = keep; $.scrollTop = top;
 }
-function words() { if (cv.msg) return cv.msg; if (cv.done) return ''; if (!G.budReady(app.s, cv.i)) return 'まだ 鳥が 足りないみたい。ほかの枝も 見てこよう'; return live().length ? '' : '鳥を押すと 枝にとまる。歌は 左から右へ 伝わる'; }
+function words() { if (cv.msg) return cv.msg; if (cv.done) return ''; if (!G.budReady(app.s, cv.i)) return 'この鳥だけでは むずかしいみたい。ほかの枝も 見てこよう'; return live().length ? '' : '鳥を押すと 枝にとまる。歌は 左から右へ 伝わる'; }
 
 // 止まり木がいっぱい：枝をゆらして知らせる
 export function full(root) { const el = root?.querySelector('.chain'); if (!el) return; el.classList.remove('full'); void el.getBoundingClientRect(); el.classList.add('full'); }
@@ -88,11 +88,11 @@ export async function doFlow() {
     if (r.ok) { cv.done = true; cv.ghost = []; cv.msg = ''; render(); play('bloom'); petals($.querySelector('.goalart'), 'party'); $.querySelector('.goalart').classList.add('open'); } else { play('wrong'); $.querySelector('.goalart')?.classList.add('no'); setTimeout(() => $.querySelector('.goalart')?.classList.remove('no'), 600); }
     return;
   }
-  const r = G.tryEcho(app.s, ids); set(r.s); const el = () => $.querySelector('[data-score]'); const N = 26;
-  for (let i = 1; i <= N; i++) items.push({ at: t + i * 36, fn: (fast) => { const e = el(); if (e) e.textContent = num(r.score.sum * (i / N) ** 3); if (!fast) play('tick', i); } });
+  const r = G.tryEcho(app.s, ids); set(r.s); const N = 26;
+  for (let i = 1; i <= N; i++) items.push({ at: t + i * 36, fn: (fast) => { $.querySelectorAll('[data-score]').forEach((e) => { e.textContent = num(r.score.sum * (i / N) ** 3); }); if (!fast) play('tick', i); } });
   items.push({ at: t + N * 36 + 120, fn: () => {} }); await timeline(items); if (!$.querySelector('.chainv')) return; cv.score = r.score;
   cv.msg = r.fresh > 0 ? 'こだまが 返ってきた。はじまりの歌の かけらだ！' : r.record ? '一番の ひびき！' : ''; render(); if (r.fresh > 0 || r.record) { play(r.fresh > 0 ? 'bloom' : 'right'); petals($.querySelector('.score'), 'party'); }
 }
 const dropSvg = () => '<svg viewBox="0 0 60 70" aria-hidden="true"><path d="M30 6C42 26 52 36 52 48a22 20 0 0 1-44 0C8 36 18 26 30 6z" fill="#5fb8e0"/><path d="M30 6C42 26 52 36 52 48a22 20 0 0 1-44 0C8 36 18 26 30 6z" fill="url(#pp)"/><path d="M18 46a12 11 0 0 0 9 12" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" opacity=".8"/></svg>';
-const stairSvg = () => `<svg viewBox="0 -9 150 53" aria-hidden="true">${[1, 2, 3, 4, 1, 2].map((m, i) => `<rect x="${i * 25 + 2}" y="${40 - m * 8}" width="20" height="${m * 8}" fill="${m === 1 ? '#c9b79a' : ['#e0a11b', '#e8743b', '#d8436a'][m - 2]}"/><text x="${i * 25 + 12}" y="${36 - m * 8}" text-anchor="middle" font-size="11">×${m}</text>`).join('')}</svg>`;
+const stairSvg = () => `<svg viewBox="0 -15 150 59" aria-hidden="true">${[1, 2, 3, 4, 1, 2].map((m, i) => `<rect x="${i * 25 + 2}" y="${40 - m * 8}" width="20" height="${m * 8}" fill="${m === 1 ? '#c9b79a' : ['#e0a11b', '#e8743b', '#d8436a'][m - 2]}"/><text x="${i * 25 + 12}" y="${36 - m * 8}" text-anchor="middle" font-size="16">×${m}</text>`).join('')}</svg>`;
 export { num, PERCH_AT };

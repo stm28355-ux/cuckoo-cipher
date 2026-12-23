@@ -1,5 +1,5 @@
 // 遊びの進行。state は書き換えず、新しい state を返す。画面・ボット・テストが同じ関数を使う。
-import { FAM, FAMILIES, CATS, variantOf, catOf } from './birds.js';
+import { FAM, FAMILIES, CATS, variantOf, catOf, hintOf } from './birds.js';
 import { fitsEar } from './ear.js';
 import { tasteOf, TASTE_CATS, catOfTaste } from './owls.js';
 import { hypotheses, tasteHypotheses, truthOf, pickExam, bestProbe, consistent, same } from './infer.js';
@@ -13,14 +13,14 @@ export const BASKET = { bird: 8, owl: 14, fog: 10 }; // 最初にかごに入っ
 export const examN = (kind, id) => (kind === 'owl' ? 6 : FAM[id].h <= 3 ? 2 : 3); // 確かめの数。下の枝の鳥は2問
 export const MISS_COST = 2;
 export const HINT_COST = 2;
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2; // 2 … 木4本・癖100型（1 は木6本の試作。読まずに新しく始める）
 export const MAX_SONG = 6; // 笛で吹ける長さ
 export const BUD_BERRIES = 3;
 
 const probe0 = () => ({ log: [], songs: 0, miss: 0, hints: 0, known: false, got: 0 });
 export function newGame(no = 1) {
   return {
-    v: 1, tree: no, birds: {}, owls: Array.from({ length: 5 }, probe0), fogs: FOGS.map(probe0),
+    v: SAVE_VERSION, tree: no, birds: {}, owls: Array.from({ length: 5 }, probe0), fogs: FOGS.map(probe0),
     buds: BUDS.map(() => ({ open: false, hints: 0 })), echo: { best: 0, ids: [], got: 0 }, first: [], tries: 0, dawn: false, exam: null, songs: 0,
   };
 }
@@ -69,6 +69,9 @@ export function unpack(s, kind, id, log) {
 export function sing(s, kind, id, song, by = null) {
   if (!reachable(s, kind, id) || !song.length || song.length > MAX_SONG || s.exam || !fitsEar(earOf(s, kind, id), song)) return { s, out: null };
   const p = slot(s, kind, id);
+  // 前に聞かせた歌をもう一度：木の実は食べない。その紙を一番新しい所へ動かして 聞き直す（前の歌で変わる鳥は別）
+  const old = kind === 'bird' && FAM[id].loner ? -1 : p.log.findIndex((e) => same(e.in, song) && (e.by ?? null) === (kind === 'bird' && FAM[id].mimic ? by : null));
+  if (old >= 0) return { s: put(s, kind, id, { ...p, log: [...p.log.filter((_, i) => i !== old), p.log[old]] }), out: p.log[old].out, ate: false, again: true };
   const q = makeQ(s, kind, id, song, by, p.log.at(-1)?.in);
   const out = truth(s, kind, id)(q);
   const np = { ...p, log: [...p.log, pack(q, out)], songs: p.known ? p.songs : p.songs + 1 };
@@ -116,13 +119,16 @@ export function answerOwl(s, list) {
 }
 
 // ── ヒント：1回目は癖の種類、2回目からは次に聞かせるとよい歌。教えた歌をまだ聞かせていない間は、同じ歌をただで見せる
+export const hintText = (s, kind, id) => (kind === 'owl' ? TASTE_CATS[catOfTaste(treeOf(s).owls[id])].text : hintOf(id, treeOf(s).vars[id]));
+export const fogShown = (s, id) => Math.min(s.fogs[id].hints, treeOf(s).fogs[id].chain.length); // 霧のヒントで もう見えた羽数
+export const fogReady = (s, id) => { const has = chainers(s); return treeOf(s).fogs[id].chain.every((b) => has.includes(b)); };
 export const hintFree = (s, kind, id) => { const p = slot(s, kind, id); return kind !== 'fog' && p.hintAt === p.log.length; };
 export function hint(s, kind, id) {
-  const p = slot(s, kind, id);
+  const p = slot(s, kind, id); if (kind === 'fog' && fogShown(s, id) >= treeOf(s).fogs[id].chain.length) return { s, type: 'none' };
   const np = { ...p, hints: p.hints + (hintFree(s, kind, id) ? 0 : 1), hintAt: p.hints ? p.log.length : undefined };
   const t = put(s, kind, id, np);
-  if (kind === 'fog') return { s: t, type: 'fog', bird: treeOf(s).fogs[id].chain[Math.min(p.hints, treeOf(s).fogs[id].chain.length - 1)], at: Math.min(p.hints, treeOf(s).fogs[id].chain.length - 1) };
-  if (!p.hints) return { s: t, type: 'cat', cat: kind === 'owl' ? TASTE_CATS[catOfTaste(treeOf(s).owls[id])] : CATS[catOfBird(s, id)] };
+  if (kind === 'fog') return { s: t, type: 'fog', bird: treeOf(s).fogs[id].chain[p.hints], at: p.hints };
+  if (!p.hints) return { s: t, type: 'cat', text: hintText(s, kind, id) };
   const b = bestProbe({ hyps: hypsOf(kind, id), log: unpack(s, kind, id, p.log), seed: seedOf(s.tree, id, p.log.length), make: examMake(s, kind, id), ear: earOf(s, kind, id) });
   return { s: t, type: 'song', song: b.song.slice(0, MAX_SONG), by: b.q.by?.id ?? null };
 }
