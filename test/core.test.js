@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as G from '../src/core/game.js';
+import { echoScore, perches, nextPerch } from '../src/core/echo.js';
+import { steps, through, solve, differ } from '../src/core/chain.js';
+import { TREES } from '../src/data/trees.js';
+
+const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(freeze); } return o; };
+const V = TREES[0].vars;
+
+test('歌うと 返事が残り、木の実が1つへる（前の状態は書き換えない）', () => {
+  const s = freeze(G.newGame(1)); const r = G.sing(s, 'bird', 'suzume', [1, 2, 3]);
+  assert.deepEqual(r.out, [3, 2, 1]); assert.equal(r.ate, true); assert.equal(s.birds.suzume, undefined);
+  assert.equal(G.basketLeft('bird', r.s.birds.suzume), 7);
+  assert.equal(G.sing(s, 'bird', 'kakko', [1]).out, null, '上の鳥には まだ聞かせられない');
+  assert.equal(G.sing(s, 'bird', 'suzume', [1, 1, 1, 1, 1, 1, 1]).out, null, '7音は長い');
+});
+test('確かめ：3つ当てると友だち、外れると2つへって やり直せる', () => {
+  let s = freeze(G.sing(G.newGame(1), 'bird', 'suzume', [1, 2, 3]).s);
+  let e = freeze(G.beginExam(s, 'bird', 'suzume')); assert.equal(e.exam.qs.length, 3);
+  const miss = G.answer(e, [9]); assert.equal(miss.ok, false); assert.equal(miss.s.exam, null); assert.equal(miss.s.birds.suzume.miss, 1); assert.equal(G.basketLeft('bird', miss.s.birds.suzume), 5);
+  for (let i = 0; i < 3; i++) { const r = G.answer(e, e.exam.qs[e.exam.i].out); assert.equal(r.ok, true); e = freeze(r.s); }
+  assert.equal(e.birds.suzume.known, true); assert.equal(e.birds.suzume.got, 7); assert.equal(e.exam, null); assert.equal(G.berries(e), 7);
+});
+test('確かめの問題は、まだ試していない所を突く（浅い記録では 別の考えが答えられない）', () => {
+  const s = G.sing(G.newGame(1), 'bird', 'suzume', [2, 2]).s; const before = G.thoughts(s, 'bird', 'suzume').length; assert.ok(before > 20, `${before}`);
+  let e = G.beginExam(s, 'bird', 'suzume'); while (e.exam) e = G.answer(e, e.exam.qs[e.exam.i].out).s;
+  assert.ok(G.thoughts(e, 'bird', 'suzume').length <= 2);
+});
+test('ヒント：1回目は種類、2回目は歌。答えを見ると 木の実は0', () => {
+  let s = G.sing(G.newGame(1), 'bird', 'suzume', [1, 2]).s; const a = G.hint(s, 'bird', 'suzume'); assert.equal(a.type, 'cat'); const b = G.hint(a.s, 'bird', 'suzume'); assert.equal(b.type, 'song'); assert.ok(b.song.length <= G.MAX_SONG);
+  s = G.giveUp(b.s, 'bird', 'suzume'); assert.equal(s.birds.suzume.known, true); assert.equal(G.berries(s), 0);
+});
+test('こだま：低くならない間、掛ける数が上がる。遊び方の例と同じ計算', () => {
+  assert.equal(echoScore([1, 2, 3, 3, 1]).sum, 1 + 2 * 2 + 3 * 3 + 3 * 4 + 1); assert.equal(echoScore([]).sum, 0);
+  assert.equal(perches(0), 3); assert.equal(perches(15), 4); assert.equal(perches(999), 8); assert.equal(nextPerch(0), 15); assert.equal(nextPerch(999), null);
+  assert.ok(readFileSync(new URL('../src/ui/book.js', import.meta.url), 'utf8').includes('1 ＋ 2×2 ＋ 3×3 ＋ 3×4 ＋ 1'));
+});
+test('並べる：左から右へ伝わる。順番で答えが変わる', () => {
+  assert.deepEqual(steps([1, 2, 3], ['suzume', 'shijukara'], V), [[1, 2, 3], [3, 2, 1], [3, 3, 2, 1]]);
+  assert.deepEqual(through([1, 2, 3], ['shijukara', 'suzume'], V), [3, 2, 1, 1]);
+  assert.deepEqual(solve({ src: [[1, 2, 3]], goal: [[3, 3, 2, 1]], k: 2, birds: ['suzume', 'shijukara'], vars: V }), [['suzume', 'shijukara']]);
+  assert.equal(differ(['suzume'], ['suzume'], V), null); assert.ok(differ(['suzume'], ['shijukara'], V));
+});
+test('ことどり：前の鳥が聞いた歌と 歌った歌を 続ける（木1）', () => assert.deepEqual(through([1, 2, 3], ['suzume', 'kotodori'], V), [1, 2, 3, 3, 2, 1]));
+test('はじまりの歌：ちがう歌では朝が来ない。合う歌で朝が来る', () => {
+  const s = G.newGame(1); assert.equal(G.tryFirst(s, [1, 1, 1, 1, 1, 1, 1, 1]).s.dawn, false); assert.equal(G.tryFirst(s, G.treeOf(s).first).s.dawn, true);
+});
+test('次にすることは いつも1つ出る（文は28字まで）', () => { for (const n of [1, 2, 3, 4, 5, 6]) { const t = G.nextTask(G.newGame(n)); assert.ok(t.text && [...t.text].length <= 28); } });

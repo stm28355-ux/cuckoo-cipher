@@ -120,7 +120,7 @@ scene('kotodori', 'まねる鳥', () => () => go(songs(upTo(5, { all: true }), '
 T.buildTree(); T.goTask(false);
 if (TEST && SCENES[SCENE]) SCENES[SCENE].setup()?.();
 if (!TEST) startPlaylog();
-window.__scenes = Object.entries(SCENES).map(([name, v]) => ({ name, note: v.note })); window.__app = app; window.__G = G; window.__ready = true;
+window.__scenes = Object.entries(SCENES).map(([name, v]) => ({ name, note: v.note })); window.__app = app; window.__G = G; window.__busy = busy; window.__see = { L, C, F }; window.__ready = true;
 let keep = 5000;
 loop((dt) => { if (document.hidden) return; app.rec.playMs += dt; app.s.ms = (app.s.ms ?? 0) + dt; keep -= dt; if (keep < 0) { keep = 5000; persist(); } });
 export { FAM };

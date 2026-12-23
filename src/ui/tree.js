@@ -38,7 +38,7 @@ export function drawTree() {
   if (G.echoOpen(s)) { const [x, y] = posOf('echo'); out.push(at('echoit', x, y, 'echo', `${valley()}<span class="lbl">こだま谷${s.echo.best ? `<b>${s.echo.best.toLocaleString('en-US')}</b>` : ''}</span>`)); }
   out.push(at(`sunit${s.dawn ? ' up' : ''}${here('first', 0)}`, 0, 330, 'first', `${sunSvg()}<span class="lbl">はじまりの歌</span>`));
   const root = TOP + SEC * 5; const mob = innerWidth < 760;
-  out.push(`<div class="titlebox" style="left:${mob ? '50%' : X(-610)};top:${Y(mob ? root - 270 : root - 330)}">${titleSvg()}<p>鳥の伝言帖</p></div>`);
+  out.push(`<div class="titlebox" style="left:${mob ? '50%' : X(-610)};top:${Y(mob ? root - 270 : root - 360)}">${titleSvg()}<p>鳥の伝言帖</p></div>`);
   if (treeCount > 1) out.push(at('sign', mob ? 330 : 430, root + (mob ? 120 : 214), 'trees', `<svg viewBox="0 0 150 120" aria-hidden="true">${cut(poly([[66, 40], [84, 40], [82, 120], [68, 120]]), '#8a5f43')}${cut(poly([[8, 14], [120, 10], [144, 34], [122, 58], [6, 56]]), '#dab884')}</svg><b>木 ${s.tree}</b>`));
   if (h < 5) { const y = secTop(h); out.push(`<div class="mist" style="top:${Y(TOP - 30)};height:${Y(y - TOP + 30)}"><svg viewBox="0 0 1600 150" preserveAspectRatio="none">${Array.from({ length: 9 }, (_, i) => cut(cloud(i * 200, 60 + (i % 2) * 26, 170, 300 + i), i % 2 ? '#f3f8fb' : '#fdfefe', { sh: 1 })).join('')}</svg></div>`); }
   $tree.querySelector('.items').innerHTML = out.join('');

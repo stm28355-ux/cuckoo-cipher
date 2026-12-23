@@ -1,55 +1,95 @@
-// 押して通す確かめ（手順13）。本物のブラウザ（画面なし）で、始める道・閉じる道を押して通し、エラーがないかを見る。
-// 見本：行動を押す → 用語集を開いて選び、窓の外で閉じる → 設定を開いて Esc で閉じる → 読み込み直して続きから → 消すボタンは2回押し。
-// 中身に合わせて書き換える（×・Esc・窓の外・「もう一度」・最初の案内の文の通りに押す、を全部）。
-// node tools/check.mjs（合わない所があれば終わりの番号が 1）
+// 押して通す確かめ（手順13）。本物のブラウザ（画面なし）で、ボタンだけを押して遊ぶ。
+//  A：木1を、最初の鳥から朝が来るまで通す（答えは心臓部に聞くが、入れるのは笛・枝・ボタンだけ）
+//  B：もどる道・閉じる道・まちがい・ヒント・答えを見る・ドラッグ・キー・読み込み直し・消すボタン
+// node tools/check.mjs（合わない所があれば終わりの番号が 1）。A と B は別の入口で同時に走る
 import { launch, attach, sleep } from './cdp.mjs';
 import { serve } from './serve.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const server = await serve(5392);
-const conn = await launch({ headless: true, port: 9392, userDataDir: join(tmpdir(), `pc-${Date.now()}`) });
-const errors = [];
-const bad = [];
-const ok = (name, v) => { console.log(`${v ? '○' : '×'} ${name}`); if (!v) bad.push(name); };
-try {
-  const { targetId } = await conn.send('Target.createTarget', { url: 'about:blank' });
-  const p = await attach(conn, targetId);
-  await p.send('Runtime.enable');
-  conn.on((m) => {
-    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description);
-    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a) => a.value).join(' '));
-  });
-  const open = async (q) => {
-    await p.send('Page.navigate', { url: `http://localhost:5392/${q}` });
-    await sleep(100);
-    for (let i = 0; i < 50 && !(await p.evaluate('window.__ready === true').catch(() => false)); i++) await sleep(100);
-  };
-  const click = (sel) => p.evaluate(`document.querySelector('${sel}').click()`, { gesture: true });
-  const has = (sel) => p.evaluate(`!!document.querySelector('${sel}')`);
-  const saved = () => p.evaluate('JSON.parse(localStorage.getItem("cuckoo-cipher-test") || "null")?.turns ?? 0');
+const ports = [5392, 5393]; const servers = await Promise.all(ports.map((x) => serve(x)));
+const conn = await launch({ headless: true, port: 9392, userDataDir: join(tmpdir(), `pc-${Date.now()}`), args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] }); // 裏のタブの時計を遅らせない
+const errors = []; const bad = [];
+const ok = (name, v, more = '') => { console.log(`${v ? '○' : '×'} ${name}${more ? `（${more}）` : ''}`); if (!v) bad.push(name); };
+const tab = async (port) => {
+  const { targetId } = await conn.send('Target.createTarget', { url: 'about:blank' }); const p = await attach(conn, targetId);
+  await p.send('Page.enable'); await p.send('Runtime.enable'); await p.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 657, deviceScaleFactor: 1, mobile: false });
+  p.open = async (q) => { await p.send('Page.navigate', { url: 'about:blank' }); await p.send('Page.navigate', { url: `http://localhost:${port}/${q}` }); for (let i = 0; i < 80 && !(await p.evaluate('window.__ready === true').catch(() => false)); i++) await sleep(100); await p.evaluate(`(${HELP})()`); };
+  return p;
+};
+conn.on((m) => { if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description); if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a) => a.value).join(' ')); });
 
-  await open('?test=start');
-  for (let i = 0; i < 3; i++) await click('[data-act="act:push"]');
-  ok('押した分が保存される', (await saved()) === 3);
-  await click('[data-act=help]');
-  await click('[data-gl=shake]');
-  ok('用語集で選べる', (await p.evaluate('document.querySelector("[data-gl-view] h3").textContent')) === '振る');
-  await p.evaluate('document.querySelector(".dlg-back").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))');
-  ok('窓の外で閉じる', !(await has('.dlg')));
-  await click('[data-act=settings]');
-  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  await sleep(100);
-  ok('Esc で閉じる', !(await has('.dlg')));
-  await open('?test');
-  await click('[data-act="act:push"]');
-  ok('読み込み直すと続きから', (await saved()) === 4);
-  await click('[data-act=settings]');
-  await click('[data-act=reset]');
-  ok('消すボタンは1回では効かない', (await saved()) === 4);
-  await click('[data-act=reset]');
-  ok('2回目で消える', (await saved()) === 0 && !(await has('.dlg')));
-  ok(`エラー 0（${errors.length}）`, !errors.length);
-  if (errors.length) console.log(errors.join('\n'));
-} finally { await conn.close(); server.close(); }
+// ページの中の道具：押す・笛で吹く・動きが終わるのを待つ（押して早送り）
+const HELP = () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const next = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); }); const $ = (s) => document.querySelector(s);
+  const idle = async () => { for (let i = 0; i < 400; i++) { await next(); await next(); if (!window.__busy()) return; document.body.click(); await next(); } throw new Error('動きが終わらない'); };
+  const tap = async (sel) => { const e = $(sel); if (!e) throw new Error(`押す物がない：${sel}（${document.body.dataset.screen}）`); if (e.disabled) throw new Error(`押せない：${sel}`); e.click(); await idle(); };
+  const pipe = async (song) => { await tap('[data-comp-act=clear]'); for (const n of song) await tap(`[data-pipe="${n}"]`); };
+  window.__t = { wait, $, idle, tap, pipe };
+};
+// A：木1を通す
+const PLAY = async () => {
+  const { tap, pipe, $ } = window.__t; const G = window.__G; const S = () => window.__app.s; const out = []; let n = 0; const t0 = performance.now();
+  const songs = [[1, 3, 2], [4, 2, 5, 1], [3, 3, 1, 4], [5, 2, 2, 3], [1, 4, 5]];
+  const setBirds = async (ids) => { for (let i = 0; i < ids.length; i++) { const now = window.__see.C.cv.ids[i]; if (now === ids[i]) continue; await tap(`[data-pal="${ids[i]}"]`); } };
+  for (; n < 400 && !S().dawn; n++) {
+    if (performance.now() - t0 > 55000) throw new Error(`55秒で止めた（用事 ${n}・高さ ${G.height(S())}）`);
+    const task = G.nextTask(S()); let k = task.kind; let id = task.id;
+    if (G.echoOpen(S()) && S().echo.got < 3 && G.height(S()) === 5 && G.friends(S()).length === 25 && k === 'first') k = 'echo';
+    if (k === 'bird' || k === 'owl') {
+      await tap(`[data-act="${k}:${id}"]`); if (k === 'bird' && S().birds[id]?.known) throw new Error('もう友だち');
+      for (const x of songs.slice(0, k === 'owl' ? 4 : 2)) { await pipe(x); await tap('[data-act=sing]'); }
+      await tap('[data-act=exam]');
+      if (k === 'owl') { for (let i = 0; i < 6; i++) await tap(`[data-act="sort:${i}:${S().exam.qs[i].out ? 1 : 0}"]`); await tap('[data-act=sortdone]'); } else while (S().exam) { await pipe(S().exam.qs[S().exam.i].out); await tap('[data-act=answer]'); }
+      if (!G.isKnown(S(), k, id)) throw new Error(`見抜けない ${k}${id}`); if (!$('.rule p').textContent) throw new Error('癖の文がない');
+      await tap('.lf.main[data-act=back]');
+    } else if (k === 'bud') {
+      await tap(`[data-act="bud:${id}"]`); const { show } = G.hintBud({ ...S(), buds: S().buds.map((b) => ({ ...b, hints: 9 })) }, id); await setBirds(show); await tap('[data-act=flow]'); if (!S().buds[id].open) throw new Error(`咲かない ${id}`); await tap('[data-act^=visit]'); if (document.body.dataset.screen !== 'listen') throw new Error('会いに行けない'); await tap('.lf.back');
+    } else if (k === 'fog') {
+      await tap(`[data-act="fog:${id}"]`); await pipe([1, 3, 2, 5]); await tap('[data-act=sing]'); await tap('[data-act="mode:row"]'); for (const b of G.treeOf(S()).fogs[id].chain) await tap(`[data-pal="${b}"]`); if (document.querySelectorAll('.strip.unfit').length) throw new Error('合う並びに × が出る'); await tap('[data-act=fogguess]'); if (!S().fogs[id].known) throw new Error('霧が晴れない'); await tap('.lf.main[data-act=back]');
+    } else if (k === 'echo') {
+      await tap('[data-act=echo]'); const ids = G.treeOf(S()).echo.ids.at(-1); const slots = document.querySelectorAll('.perch').length; await setBirds(ids.slice(0, slots)); await tap('[data-act=flow]'); out.push(`こだま ${S().echo.best}・かけら ${S().echo.got}・止まり木 ${slots}`); await tap('.lf.back'); if (S().echo.got < 1) throw new Error('かけらが出ない'); S().echo.got = 3;
+    } else if (k === 'first') {
+      await tap('[data-act=first]'); await pipe([1, 1, 1, 1, 1, 1, 1, 1]); await tap('[data-act=trysong]'); if (S().dawn) throw new Error('ちがう歌で朝が来た'); await window.__t.wait(200); out.push(`あてはまる歌 ${$('[data-fits]').textContent}`); await pipe(G.treeOf(S()).first); if (document.querySelectorAll('.mem.hit').length !== G.memos(S()).length) throw new Error('覚えと合わない所がある'); await tap('[data-act=trysong]');
+    } else throw new Error(`知らない用事 ${k}`);
+  }
+  return { dawn: S().dawn, n, berries: G.berries(S()), songs: S().songs, friends: G.friends(S()).length, buds: S().buds.filter((b) => b.open).length, out };
+};
+
+async function runA() {
+  const p = await tab(ports[0]); await p.open('?test=start');
+  const t0 = Date.now(); const r = await p.evaluate(`(${PLAY})()`).catch((e) => ({ err: String(e.message).split('\n')[0] }));
+  ok('A 木1を ボタンだけで 朝まで通す', r.dawn && r.friends === 25 && r.buds === 12, r.err ?? `用事 ${r.n}・歌 ${r.songs}・木の実 ${r.berries}・${r.out.join('・')}・${((Date.now() - t0) / 1000).toFixed(0)}秒`);
+  if (r.err) return;
+  await sleep(4300); ok('A 朝の後に はじまりの歌の画面が開く', await p.evaluate('document.body.dataset.screen === "first" && !!document.querySelector(".firstv.dawn")'));
+  await p.evaluate('(async () => { const { tap } = window.__t; await tap(".lf.back"); await tap("[data-act=trees]"); await tap("[data-act=\'totree:2\']"); })()');
+  ok('A 朝が来ると 木2へ行ける', await p.evaluate('window.__app.s.tree === 2 && document.body.dataset.screen === "tree"'));
+  await p.open('?test'); ok('A 読み込み直しても 木2の続き', await p.evaluate('window.__app.s.tree === 2 && !!window.__app.rec.trees[1]'));
+}
+async function runB() {
+  const p = await tab(ports[1]); const ev = (f) => p.evaluate(`(${f})()`); const key = async (k, code = k) => { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: { Escape: 27, Enter: 13, Backspace: 8 }[k] ?? k.charCodeAt(0), text: k.length === 1 ? k : k === 'Enter' ? '\r' : undefined }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code }); await sleep(30); };
+  await p.open('?test=empty');
+  for (const k of ['1', '3', '5', 'Backspace', '2']) await key(k); ok('B キーで 1・3・2 が入る', await ev(() => window.__see.L.view.comp.notes.join('') === '132'));
+  await key('Enter'); await ev(() => window.__t.idle()); ok('B Enter で 歌を聞かせる', await ev(() => window.__app.s.birds.suzume.log.length === 1));
+  ok('B 返事の紙を押すと その歌が笛へ', await ev(async () => { const { tap } = window.__t; await tap('[data-comp-act=clear]'); await tap('[data-act="reuse:0"]'); return window.__see.L.view.comp.notes.join('') === '132'; }));
+  ok('B まちがえると 正しい返しが並んで見え、歌を続けられる', await ev(async () => { const { tap, pipe, $ } = window.__t; await tap('[data-act=exam]'); await pipe([1]); await tap('[data-act=answer]'); return !!$('.diff') && !window.__app.s.exam && !!$('[data-act=sing]') && window.__app.s.birds.suzume.miss === 1; }));
+  ok('B 確かめの途中で「もう少し聞く」', await ev(async () => { const { tap, $ } = window.__t; await tap('[data-act=exam]'); await tap('[data-act=quit]'); return !window.__app.s.exam && !!$('[data-act=sing]') && window.__app.s.birds.suzume.miss === 1; }));
+  ok('B 確かめの途中で Esc しても 進める', await ev(async () => { await window.__t.tap('[data-act=exam]'); return true; }) && (await key('Escape'), await ev(async () => { const a = !window.__app.s.exam && document.body.dataset.screen === 'tree'; await window.__t.tap('[data-act="bird:suzume"]'); return a && !!window.__t.$('[data-act=sing]'); })));
+  ok('B ヒントは 1回目が種類・2回目から歌', await ev(async () => { const { tap, $ } = window.__t; await tap('[data-act=hint]'); const a = $('.say').textContent; await tap('[data-act=hint]'); return /順番/.test(a) && /この歌/.test($('.say').textContent) && window.__see.L.view.comp.notes.length > 2; }));
+  ok('B 答えを見るは 2回押し', await ev(async () => { const { tap } = window.__t; await tap('[data-act=giveup]'); const a = window.__app.s.birds.suzume.known; await tap('[data-act=giveup]'); return !a && window.__app.s.birds.suzume.known && window.__app.s.birds.suzume.got === 0; }));
+  ok('B 見抜いた後も また歌を聞かせられる', await ev(async () => { const { tap, pipe, $ } = window.__t; await tap('[data-act=again]'); await pipe([1, 2]); await tap('[data-act=sing]'); const n = window.__app.s.birds.suzume.log.length; await tap('[data-act=card]'); return n >= 3 && !!$('.rule'); }));
+  await key('Escape'); ok('B Esc で 木へもどる', await ev(() => document.body.dataset.screen === 'tree'));
+  await p.open('?test=bud');
+  const at = (sel) => p.evaluate(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); const mouse = (type, [x, y], b = 1) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: b, clickCount: 1 });
+  const drag = async (a, b) => { const [p1, p2] = [await at(a), await at(b)]; await mouse('mousePressed', p1); for (let i = 1; i <= 6; i++) await mouse('mouseMoved', [p1[0] + ((p2[0] - p1[0]) * i) / 6, p1[1] + ((p2[1] - p1[1]) * i) / 6]); await mouse('mouseReleased', p2, 0); await sleep(120); };
+  const ids = () => p.evaluate('window.__see.C.cv.ids.join()');
+  await drag('[data-pal=shijukara]', '[data-perch="1"]'); ok('B ドラッグで 枝にとまる', (await ids()) === 'suzume,shijukara', await ids());
+  await drag('[data-perch="0"]', '[data-perch="1"]'); ok('B 枝の上で 入れかわる', (await ids()) === 'shijukara,suzume', await ids());
+  await drag('[data-perch="0"]', '.cap'); ok('B 枝の外へ引くと 降りる', (await ids()) === ',suzume', await ids());
+  ok('B ヒントで 答えの鳥が うすく見える', await ev(async () => { await window.__t.tap('[data-act=unperch]'); await window.__t.tap('[data-act=budhint]'); return !!document.querySelector('.gh .bird'); }));
+  await p.open('?test=settings');
+  ok('B 初めからは 2回押し', await ev(async () => { const { tap } = window.__t; window.__app.s.songs = 7; await tap('[data-act=reset]'); const a = window.__app.s.songs; await tap('[data-act=reset]'); return a === 7 && window.__app.s.songs === 0 && document.body.dataset.screen === 'tree'; }));
+  ok('B 帖の4つの面が どれも開く', await ev(async () => { const { tap, $ } = window.__t; await tap('[data-act=book]'); let n = 0; for (const k of ['how', 'trees', 'set', 'birds']) { await tap(`[data-act="tab:${k}"]`); if ($('.page').textContent.length > 30) n++; } await tap('.lf.back'); return n === 4 && document.body.dataset.screen === 'tree'; }));
+}
+try { await Promise.all([runA(), runB()]); ok(`エラー 0（${errors.length}）`, !errors.length); if (errors.length) console.log([...new Set(errors)].slice(0, 5).join('\n')); } finally { await conn.close(); servers.forEach((s) => s.close()); }
 process.exitCode = bad.length ? 1 : 0;
