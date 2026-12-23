@@ -28,7 +28,8 @@ const CHECK = `(() => {
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden') continue;
     // 絵の中の部品（SVG の中・背景の貼り絵）は、画面の端で切れてよい。文字の札とボタンだけを見る
-    if (el.ownerSVGElement || el.closest('.arts, .mist, #fx') || el.classList.contains('world')) continue;
+    if (el.ownerSVGElement || el.tagName === 'svg' || el.closest('.arts, .mist, #fx, .far, .fl') || el.classList.contains('world')) continue;
+    if (document.body.dataset.screen !== 'tree' && el.closest('#tree, #hud')) continue; // 近づいた画面の後ろに隠れている木は見ない
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) continue;
     const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).join('.') : '';

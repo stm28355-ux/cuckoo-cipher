@@ -25,7 +25,7 @@ document.documentElement.style.setProperty('--bark', `url(${barkArt(url)})`); T.
 let view = 'tree'; const armed = {};
 // 大きな画面では、近づいた画面と案内を、画面に合わせて大きくする
 const $hud = document.getElementById('hud');
-function fit() { const z = innerWidth < 760 ? 1 : Math.min(innerWidth / 1366, innerHeight / 657); $scene.style.zoom = Math.min(1.8, Math.max(1, z)).toFixed(3); $hud.style.zoom = Math.min(1.35, Math.max(1, z)).toFixed(3); }
+function fit() { const low = innerWidth >= 760 && innerHeight < 560; const z = innerWidth < 760 ? 1 : Math.min(innerWidth / 1366, innerHeight / 657); $scene.style.zoom = (low ? Math.max(0.74, innerHeight / 560) : Math.min(1.8, Math.max(1, z))).toFixed(3); $hud.style.zoom = Math.min(1.35, Math.max(1, z)).toFixed(3); }
 fit();
 window.addEventListener('keydown', wake); window.addEventListener('pointerdown', wake);
 
