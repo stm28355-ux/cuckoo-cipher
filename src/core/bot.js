@@ -31,9 +31,9 @@ function studyStep(s, kind, id, r, { care, sure }) {
     }
     return t;
   }
-  const by = kind === 'bird' && FAM[id].mimic ? pick(r, G.chainers(s).filter((x) => ['pitch', 'order', 'length'].includes(FAM[x].cat))) : null;
+  const by = kind === 'bird' && FAM[id].mimic ? pick(r, G.leaders(s)) : null;
   let song = null; let v = -Infinity;
-  for (const c of songPool(r, { n: p.log.length ? care : 1, min: 3, max: 5 })) {
+  for (const c of songPool(r, { n: p.log.length ? care : 1, min: 3, max: 5, ear: G.earOf(s, kind, id) })) {
     const q = G.makeQ(s, kind, id, c, by, p.log.at(-1)?.in);
     const bins = new Map();
     for (const h of left) { const k = str(ask(h)(q)); bins.set(k, (bins.get(k) ?? 0) + h.w); }
@@ -53,14 +53,27 @@ function fogStep(s, id, r) {
   return G.sing(s, 'fog', id, pick(r, songPool(r, { n: 6, min: 4, max: 6 }))).s;
 }
 
+// こだま谷：置くたびに出る見込みの数だけを見て、少しずつ良くする人（echoTry と同じ考え方）
+export function echoStep(s, r, tries = 24) {
+  const birds = G.chainers(s); const k = G.echoPerches(s); const val = (ids) => G.tryEcho(s, ids).score.sum;
+  let ids = [...s.echo.ids]; let v = ids.length ? val(ids) : 0;
+  while (ids.length < Math.min(k, birds.length)) { let b = null; for (const id of shuffle(r, birds.filter((x) => !ids.includes(x))).slice(0, 8)) { const x = val([...ids, id]); if (!b || x > b.x) b = { id, x }; } if (!b || b.x < v) break; ids.push(b.id); v = b.x; }
+  for (let i = 0; i < tries; i++) { const left = birds.filter((x) => !ids.includes(x)); if (!left.length) break; const next = [...ids]; next[Math.floor(r() * k)] = pick(r, left); const list = next.filter(Boolean); const x = val(list); if (x > v) { ids = list; v = x; } }
+  return G.tryEcho(s, ids).s;
+}
+
 export function playThrough({ tree = 1, seed = 1, care = 4, sure = 0.75, maxSteps = 3000 } = {}) {
   const r = rngFrom(seedOf(tree, seed));
   let s = G.newGame(tree);
   const segs = [1, 2, 3, 4, 5].map((h) => ({ name: `高さ${h}`, actions: {}, songs: 0 }));
   const add = (k, n = 1) => { const a = segs[G.height(s) - 1].actions; a[k] = (a[k] ?? 0) + n; };
-  const each = {}; const skip = new Set(); let n = 0; const fitsAt = [];
+  const each = {}; const skip = new Set(); let n = 0; const fitsAt = []; const echoAt = []; let echoed = 0;
   for (; n < maxSteps && !s.dawn; n++) {
+    // 高さが変わるたびと、止まり木が増えるたびに、こだま谷をのぞく
+    const mark = G.height(s) * 10 + G.echoPerches(s);
+    if (G.echoOpen(s) && s.echo.got < 3 && mark !== echoed && G.chainers(s).length >= G.echoPerches(s) + 3) { echoed = mark; const g = s.echo.got; s = echoStep(s, r); add('こだま谷'); if (s.echo.got > g) echoAt.push(`高さ${G.height(s)}・止まり木${G.echoPerches(s)}・${G.berries(s)}個で ${s.echo.best}（${s.echo.got}つ目）`); }
     let task = G.nextTask(s);
+    if (task.kind === 'echo') { s = echoStep(s, r); add('こだま谷'); continue; }
     if (skip.has(task.kind + task.id)) task = { kind: 'owl', id: G.height(s) - 1 };
     if (task.kind === 'owl' && s.owls[task.id].known) task = { kind: 'first' };
     const before = s; const h = G.height(s);
@@ -69,7 +82,7 @@ export function playThrough({ tree = 1, seed = 1, care = 4, sure = 0.75, maxStep
       s = studyStep(s, task.kind, task.id, r, { care, sure });
       const p = G.probeOf(s, task.kind, task.id);
       if (p.songs > p0) segs[h - 1].songs++;
-      if (p.known) { const c = task.kind === 'owl' ? 'ふくろう：' + TASTE_CATS[catOfTaste(G.treeOf(s).owls[task.id])].name : '鳥：' + CATS[FAM[task.id].cat].name; const a = segs[h - 1].actions; a[c] = (a[c] ?? 0) + 1; each[task.kind + task.id] = { songs: p.songs, miss: p.miss, got: p.got }; if (task.kind === 'owl') fitsAt.push(G.fits(s)); }
+      if (p.known) { const c = task.kind === 'owl' ? 'ふくろう：' + TASTE_CATS[catOfTaste(G.treeOf(s).owls[task.id])].name : '鳥：' + CATS[G.catOfBird(s, task.id)].name; const a = segs[h - 1].actions; a[c] = (a[c] ?? 0) + 1; each[task.kind + task.id] = { songs: p.songs, miss: p.miss, got: p.got }; if (task.kind === 'owl') fitsAt.push(G.fits(s)); }
     } else if (task.kind === 'bud') {
       const b = G.treeOf(s).buds[task.id];
       const sol = solve({ src: b.src, goal: b.goal, k: b.k, birds: [...new Set([...G.chainers(s), ...Object.values(b.fixed)])], vars: G.treeOf(s).vars, fixed: b.fixed, limit: 1 })[0];
@@ -80,10 +93,10 @@ export function playThrough({ tree = 1, seed = 1, care = 4, sure = 0.75, maxStep
       if (!t) { skip.add('fog' + task.id); continue; }
       s = t;
       if (s.fogs[task.id].known) { add('霧の群れ'); each['fog' + task.id] = { songs: s.fogs[task.id].songs, miss: s.fogs[task.id].miss, got: s.fogs[task.id].got }; }
-    } else if (task.kind === 'first') { s = G.tryFirst(s, G.treeOf(s).first).s; add('はじまりの歌'); }
+    } else if (task.kind === 'first') { for (let i = 0; i < 6 && s.echo.got < 3; i++) { s = echoStep(s, r); add('こだま谷'); } fitsAt.push(G.fits(s)); s = G.tryFirst(s, G.treeOf(s).first).s; add('はじまりの歌'); }
     if (s === before) break;
   }
-  return { over: s.dawn, turns: n, segs, each, berries: G.berries(s), songs: s.songs, s, fitsAt };
+  return { over: s.dawn, turns: n, segs, each, berries: G.berries(s), songs: s.songs, s, fitsAt, echoAt };
 }
 // 木ごとのこだま谷の目当て（道具が決めた数）が、続けて上がっているか、など総点検用
 export { shuffle };

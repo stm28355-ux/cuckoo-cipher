@@ -5,6 +5,8 @@ import * as G from '../src/core/game.js';
 import { echoScore, perches, nextPerch } from '../src/core/echo.js';
 import { steps, through, solve, differ } from '../src/core/chain.js';
 import { TREES } from '../src/data/trees.js';
+import { fitsEar, earSongs, earWords } from '../src/core/ear.js';
+import { FAMILIES } from '../src/core/birds.js';
 
 const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(freeze); } return o; };
 const V = TREES[0].vars;
@@ -16,11 +18,11 @@ test('歌うと 返事が残り、木の実が1つへる（前の状態は書き
   assert.equal(G.sing(s, 'bird', 'kakko', [1]).out, null, '上の鳥には まだ聞かせられない');
   assert.equal(G.sing(s, 'bird', 'suzume', [1, 1, 1, 1, 1, 1, 1]).out, null, '7音は長い');
 });
-test('確かめ：3つ当てると友だち、外れると2つへって やり直せる', () => {
+test('確かめ：下の枝の鳥は2つ・上の枝は3つ当てると友だち、外れると2つへって やり直せる', () => {
   let s = freeze(G.sing(G.newGame(1), 'bird', 'suzume', [1, 2, 3]).s);
-  let e = freeze(G.beginExam(s, 'bird', 'suzume')); assert.equal(e.exam.qs.length, 3);
+  let e = freeze(G.beginExam(s, 'bird', 'suzume')); assert.equal(e.exam.qs.length, 2); assert.equal(G.examN('bird', 'kakko'), 3); assert.equal(G.examN('owl', 0), 6);
   const miss = G.answer(e, [9]); assert.equal(miss.ok, false); assert.equal(miss.s.exam, null); assert.equal(miss.s.birds.suzume.miss, 1); assert.equal(G.basketLeft('bird', miss.s.birds.suzume), 5);
-  for (let i = 0; i < 3; i++) { const r = G.answer(e, e.exam.qs[e.exam.i].out); assert.equal(r.ok, true); e = freeze(r.s); }
+  for (let i = 0; i < 2; i++) { const r = G.answer(e, e.exam.qs[e.exam.i].out); assert.equal(r.ok, true); e = freeze(r.s); }
   assert.equal(e.birds.suzume.known, true); assert.equal(e.birds.suzume.got, 7); assert.equal(e.exam, null); assert.equal(G.berries(e), 7);
 });
 test('確かめの問題は、まだ試していない所を突く（浅い記録では 別の考えが答えられない）', () => {
@@ -30,6 +32,8 @@ test('確かめの問題は、まだ試していない所を突く（浅い記�
 });
 test('ヒント：1回目は種類、2回目は歌。答えを見ると 木の実は0', () => {
   let s = G.sing(G.newGame(1), 'bird', 'suzume', [1, 2]).s; const a = G.hint(s, 'bird', 'suzume'); assert.equal(a.type, 'cat'); const b = G.hint(a.s, 'bird', 'suzume'); assert.equal(b.type, 'song'); assert.ok(b.song.length <= G.MAX_SONG);
+  const c = G.hint(b.s, 'bird', 'suzume'); assert.deepEqual(c.song, b.song); assert.equal(G.basketLeft('bird', c.s.birds.suzume), G.basketLeft('bird', b.s.birds.suzume), '同じ歌の間は ただ');
+  const d = G.hint(G.sing(c.s, 'bird', 'suzume', c.song).s, 'bird', 'suzume'); assert.equal(d.s.birds.suzume.hints, 3);
   s = G.giveUp(b.s, 'bird', 'suzume'); assert.equal(s.birds.suzume.known, true); assert.equal(G.berries(s), 0);
 });
 test('こだま：低くならない間、掛ける数が上がる。遊び方の例と同じ計算', () => {
@@ -43,8 +47,19 @@ test('並べる：左から右へ伝わる。順番で答えが変わる', () =>
   assert.deepEqual(solve({ src: [[1, 2, 3]], goal: [[3, 3, 2, 1]], k: 2, birds: ['suzume', 'shijukara'], vars: V }), [['suzume', 'shijukara']]);
   assert.equal(differ(['suzume'], ['suzume'], V), null); assert.ok(differ(['suzume'], ['shijukara'], V));
 });
-test('ことどり：前の鳥が聞いた歌と 歌った歌を 続ける（木1）', () => assert.deepEqual(through([1, 2, 3], ['suzume', 'kotodori'], V), [1, 2, 3, 3, 2, 1]));
+test('ことどり：前の鳥が聞いた歌と 歌った歌を 続ける（木1）', () => { const v = { ...V, kotodori: 'both' }; assert.deepEqual(through([1, 2, 3], ['suzume', 'kotodori'], v), [1, 2, 3, 3, 2, 1]); assert.deepEqual(through([1, 2, 3], ['suzume', 'kotodori'], { ...v, kotodori: 'flip' }), [3, 2, 1, 1, 2, 3]); assert.deepEqual(through([1, 2, 3], ['shijukara', 'kotodori'], { ...v, shijukara: 'dupFirst', kotodori: 'againRev' }), [3, 3, 2, 1, 1]); });
+test('耳の縛り：聞いてくれない歌には 返事をしない。友だちになると どんな歌でも聞く。確かめとヒントも縛りの中', () => {
+  let hit = 0;
+  for (const t of TREES) for (const f of FAMILIES) {
+    const ear = t.ears[f.id]; if (!ear) continue; hit++; assert.ok(earWords(ear)); let s = G.newGame(t.no); s = { ...s, owls: s.owls.map((o) => ({ ...o, known: true })), buds: s.buds.map((b) => ({ ...b, open: true })) };
+    const bad = [[1, 1, 2, 3, 4, 5]]; for (const x of bad) assert.equal(G.sing(s, 'bird', f.id, x).out, null, `${t.no}${f.id}`);
+    const song = earSongs(ear).find((x) => x.length === 3); s = G.sing(s, 'bird', f.id, song).s; for (const q of G.beginExam(s, 'bird', f.id).exam.qs) assert.ok(fitsEar(ear, q.in));
+    const h = G.hint(G.hint(s, 'bird', f.id).s, 'bird', f.id); assert.ok(fitsEar(ear, h.song)); assert.ok(G.sing(G.giveUp(s, 'bird', f.id), 'bird', f.id, [1, 1, 2, 3, 4, 5]).out);
+  }
+  assert.ok(hit > 50, `${hit}`);
+});
+test('つぼみのヒント：先客は数えず、押すたびに 新しい1羽が見える', () => { for (const t of TREES) t.buds.forEach((b, i) => { let s = G.newGame(t.no); let was = 0; for (let k = 0; k < b.k - Object.keys(b.fixed).length; k++) { const r = G.hintBud(s, i, FAMILIES.map((f) => f.id)); s = r.s; const n = r.show.filter((id, at) => id && b.fixed[at] === undefined).length; assert.equal(n, was + 1); was = n; } }); });
 test('はじまりの歌：ちがう歌では朝が来ない。合う歌で朝が来る', () => {
   const s = G.newGame(1); assert.equal(G.tryFirst(s, [1, 1, 1, 1, 1, 1, 1, 1]).s.dawn, false); assert.equal(G.tryFirst(s, G.treeOf(s).first).s.dawn, true);
 });
-test('次にすることは いつも1つ出る（文は28字まで）', () => { for (const n of [1, 2, 3, 4, 5, 6]) { const t = G.nextTask(G.newGame(n)); assert.ok(t.text && [...t.text].length <= 28); } });
+test('次にすることは いつも1つ出る（文は28字まで）', () => { for (const n of [1, 2, 3, 4]) { const t = G.nextTask(G.newGame(n)); assert.ok(t.text && [...t.text].length <= 28); } });

@@ -1,6 +1,7 @@
 // 近づいて聞く所：鳥・ふくろう・霧の群れ。左に相手と笛、右の木肌に、これまでの返事の紙。
 import * as G from '../core/game.js';
 import { FAM, CATS } from '../core/birds.js';
+import { earWords } from '../core/ear.js';
 import { tasteOf } from '../core/owls.js';
 import { app, set } from './app.js';
 import { birdSvg, owlSvg, fogSvg, staff, berrySvg } from './art.js';
@@ -20,13 +21,16 @@ export const view = { kind: null, id: null, comp: null, mode: 'try', msg: '', la
 let $ = null;
 const P = () => G.probeOf(app.s, view.kind, view.id);
 
+const alive = () => !!$?.querySelector('.listen'); // 動きの途中で木へもどったら、続きは描かない
+const tryComp = (notes = []) => new Composer({ max: G.MAX_SONG, notes, ear: G.earOf(app.s, view.kind, view.id), onChange: () => buttons() });
+const examComp = () => new Composer({ max: 12, onChange: () => buttons() });
 export function openListen(kind, id, el) {
   const s = app.s; $ = el;
   Object.assign(view, { kind, id, mode: s.exam && s.exam.kind === kind && s.exam.id === id ? 'exam' : 'try', msg: '', last: null, cat: null, by: view.kind === kind && view.id === id ? view.by : null, sort: [], ids: [], card: false, again: false });
   if (s.exam && view.mode !== 'exam') set(G.leaveExam(s));
   if (view.mode === 'exam' && kind === 'owl') view.sort = app.s.exam.qs.map(() => null);
-  view.comp = new Composer({ max: view.mode === 'exam' ? 12 : G.MAX_SONG, notes: view.mode === 'exam' ? [] : P().log.at(-1)?.in ?? [], onChange: () => buttons() });
-  if (FAM[id]?.mimic && !view.by) view.by = G.chainers(s).find((x) => x !== id) ?? null;
+  view.comp = view.mode === 'exam' ? examComp() : tryComp(P().log.at(-1)?.in ?? []);
+  if (FAM[id]?.mimic && !view.by) view.by = G.leaders(s)[0] ?? G.chainers(s).find((x) => x !== id) ?? null;
   render();
 }
 const isFog = () => view.kind === 'fog';
@@ -39,6 +43,7 @@ function firstWords() {
   if (view.kind === 'owl') return n ? (n < 3 ? 'うなずく歌と 首をふる歌。何が違う？' : '') : '歌を聞いて うなずくか 首をふるだけ。どんな歌が好き？';
   if (isFog()) return n ? '' : '知っている鳥が 霧の中に 並んでいる。だれが どの順で？';
   if (FAM[view.id].mimic) return n ? '' : 'この鳥は 前の鳥の歌を 聞いている';
+  if (!n && G.earOf(app.s, view.kind, view.id)) return earWords(G.earOf(app.s, view.kind, view.id));
   return n ? (n === 1 ? '見くらべて。音の順番？ 数？ 高さ？' : '') : '笛で 歌を作って 聞かせよう';
 }
 export function basket() {
@@ -83,7 +88,7 @@ function workHtml() {
   if (view.card || (p.known && !view.again)) return `${ruleCard(view.kind, view.id)}<div class="btns"><button class="lf main" data-act="back"><span>木へもどる</span></button><button class="lf sub" data-act="again"><span>また歌を聞かせる</span></button></div>`;
   if (isFog() && view.mode === 'row') return `${chainHtml({ k: G.treeOf(s).fogs[view.id].chain.length, ids: view.ids, small: true })}<div class="btns"><button class="lf main" data-act="fogguess"><span>この並びだ！</span></button><button class="lf sub" data-act="mode:try"><span>歌を聞かせる</span></button></div>${paletteHtml(view.ids)}`;
   const mimic = view.kind === 'bird' && FAM[view.id].mimic;
-  return `${mimic ? `<div class="byline"><b>前にとまる鳥</b><button class="bybtn" data-act="by">${view.by ? birdSvg(view.by) + `<span>${FAM[view.by].name}<i class="tag">${G.varOf(s, view.by).tag}</i></span>` : ''}</button></div>` : ''}${view.comp.html()}<div class="btns"><button class="lf main" data-act="sing"><span>歌を聞かせる</span></button>${p.known ? '' : isFog() ? '<button class="lf hot" data-act="mode:row"><span>並びを当てる</span></button>' : '<button class="lf hot" data-act="exam"><span>見抜いた！</span></button>'}${p.known ? '<button class="lf sub" data-act="card"><span>癖を見る</span></button>' : `<button class="lf sub" data-act="hint"><span>${icon('hint')}ヒント</span></button>${p.hints >= 2 ? '<button class="lf sub giveup" data-act="giveup"><span>答えを見る</span></button>' : ''}`}</div>`;
+  return `${mimic ? `<div class="byline"><b>前にとまる鳥</b><button class="bybtn" data-act="by">${view.by ? birdSvg(view.by) + `<span>${FAM[view.by].name}<i class="tag">${G.varOf(s, view.by).tag}</i></span>` : ''}</button></div>` : ''}${view.comp.html()}<div class="btns"><button class="lf main" data-act="sing"><span>歌を聞かせる</span></button>${p.known ? '' : isFog() ? '<button class="lf hot" data-act="mode:row"><span>並びを当てる</span></button>' : '<button class="lf hot" data-act="exam"><span>見抜いた！</span></button>'}${p.known ? '<button class="lf sub" data-act="card"><span>癖を見る</span></button>' : `<button class="lf sub" data-act="hint"><span>${icon('hint')}ヒント${G.hintFree(s, view.kind, view.id) ? '' : `<i class="cost">${berrySvg(true)}−2</i>`}</span></button>${p.hints >= 2 ? '<button class="lf sub giveup" data-act="giveup"><span>答えを見る</span></button>' : ''}`}</div>`;
 }
 export function render() {
   if (!$ || !view.kind) return;
@@ -128,38 +133,39 @@ export async function doSing() {
   }
   if (r.ate) items.push({ at: t + 80, fn: (fast) => { if (!fast) play('berry'); } });
   items.push({ at: t + 120, fn: () => {} });
-  buttons(); await timeline(items); view.last = null; el?.classList.remove('wait', 'new'); if ($?.isConnected) buttons();
+  buttons(); await timeline(items); if (!alive()) return; view.last = null; el?.classList.remove('wait', 'new'); if ($?.isConnected) buttons();
 }
 export function doExam() {
   if (busy()) return; const s = G.beginExam(app.s, view.kind, view.id); if (!s.exam) return;
-  set(s); play('page'); view.mode = 'exam'; view.msg = ''; view.cat = null; view.sort = s.exam.qs.map(() => null); view.comp = new Composer({ max: 12, onChange: () => buttons() }); render();
+  set(s); play('page'); view.mode = 'exam'; view.msg = ''; view.cat = null; view.sort = s.exam.qs.map(() => null); view.comp = examComp(); render();
 }
 export async function doAnswer() {
   if (busy() || !view.comp.notes.length) return;
   const q = app.s.exam.qs[app.s.exam.i]; const mine = [...view.comp.notes]; const r = G.answer(app.s, mine);
   set(r.s); const b = beat(); const items = singItems(r.truth, voiceOf(), 60, b, '.none', () => act('chirp', b * 0.8));
   if (r.ok) {
-    items.push({ at: 90 + r.truth.length * b, fn: (fast) => { if (!fast) play('right'); petals($.querySelector('.actor'), 'ok'); } }); await timeline(items);
+    items.push({ at: 90 + r.truth.length * b, fn: (fast) => { if (!fast) play('right'); petals($.querySelector('.actor'), 'ok'); } }); await timeline(items); if (!alive()) return;
     if (r.done) return learned();
-    view.comp = new Composer({ max: 12, onChange: () => buttons() }); view.msg = 'その通り！'; render();
+    view.comp = examComp(); view.msg = 'その通り！'; render();
   } else {
-    view.mode = 'try'; view.comp = new Composer({ max: G.MAX_SONG, notes: q.in, onChange: () => buttons() }); view.msg = ''; render();
-    const w = $.querySelector('.work'); w.insertAdjacentHTML('afterbegin', `<div class="diff"><span><b>あなた</b>${strip(mine)}</span><span><b>${nameOf(view.kind, view.id)}</b>${strip(r.truth)}</span></div>`); msg('おしい。まだ 試していない所が あるみたい'); play('wrong'); act('shaking', 600); await timeline(items); view.comp.draw();
+    view.mode = 'try'; view.comp = tryComp(q.in); view.msg = ''; render();
+    const w = $.querySelector('.work'); w.insertAdjacentHTML('afterbegin', `<div class="diff"><span><b>あなた</b>${strip(mine)}</span><span><b>${nameOf(view.kind, view.id)}</b>${strip(r.truth)}</span></div>`); msg('おしい。まだ 試していない所が あるみたい'); play('wrong'); act('shaking', 600); await timeline(items); if (alive()) view.comp.draw();
   }
 }
 export function sortSet(i, v) { view.sort[i] = view.sort[i] === v ? null : v; play('press'); const el = $.querySelectorAll('.sort')[i]; el.classList.toggle('y', view.sort[i] === true); el.classList.toggle('n', view.sort[i] === false); buttons(); }
 export async function doSort() {
   if (busy() || view.sort.some((x) => x === null)) return;
   const r = G.answerOwl(app.s, view.sort); set(r.s);
-  const items = r.right.map((ok, i) => ({ at: i * 170, fn: (fast) => { if (!fast) play(ok ? 'berry' : 'shake'); $.querySelectorAll('.sort')[i]?.classList.add(ok ? 'good' : 'bad'); } })); items.push({ at: 1250, fn: () => {} }); await timeline(items);
+  const items = r.right.map((ok, i) => ({ at: i * 170, fn: (fast) => { if (!fast) play(ok ? 'berry' : 'shake'); $.querySelectorAll('.sort')[i]?.classList.add(ok ? 'good' : 'bad'); } })); items.push({ at: 1250, fn: () => {} }); await timeline(items); if (!alive()) return;
   if (r.ok) return learned();
-  view.mode = 'try'; view.msg = `${r.right.filter((x) => !x).length}つ ちがった。答えは 右に 足したよ`; play('wrong'); view.comp = new Composer({ max: G.MAX_SONG, onChange: () => buttons() }); render(); act('shaking', 600);
+  view.mode = 'try'; view.msg = `${r.right.filter((x) => !x).length}つ ちがった。答えは 右に 足したよ`; play('wrong'); view.comp = tryComp(); render(); act('shaking', 600);
 }
 function learned() { view.mode = 'try'; view.card = true; view.msg = view.kind === 'owl' ? '通ってよし。上の枝へ どうぞ' : view.kind === 'fog' ? '霧が 晴れた' : '友だちになった！'; render(); play('friend'); act('joy', 1200); petals($.querySelector('.actor'), 'party'); }
 export function doHint() {
   if (busy()) return; const r = G.hint(app.s, view.kind, view.id); set(r.s); play('page');
   if (r.type === 'cat') { view.cat = r.cat; view.msg = `ヒント：${r.cat.text}`; render(); } else if (r.type === 'fog') { view.msg = `ヒント：${r.at + 1}羽目は ${FAM[r.bird].name}`; view.ids[r.at] = r.bird; render(); } else { view.msg = 'ヒント：この歌を 聞かせると よく分かる'; if (r.by) view.by = r.by; render(); view.comp.set(r.song); }
 }
+export function again() { view.again = true; view.card = false; view.comp = tryComp(P().log.at(-1)?.in ?? []); render(); }
 export function setBy(id) { view.by = id; render(); }
 export function giveUp() { set(G.giveUp(app.s, view.kind, view.id)); view.mode = 'try'; learned(); }
 export function reuse(i) { if (busy() || view.mode !== 'try' || view.card) return; const e = P().log[i]; if (!e) return; if (P().known && !view.again) return; play('page'); if (e.by) view.by = e.by; view.comp.set(e.in); }

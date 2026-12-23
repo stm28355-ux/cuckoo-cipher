@@ -5,6 +5,8 @@ import { TASTES, catOfTaste } from './owls.js';
 import { hypotheses, tasteHypotheses, songPool, same, keyOf } from './infer.js';
 import { steps, checkSongs } from './chain.js';
 import { rngFrom } from './rng.js';
+import { earSongs } from './ear.js';
+import { truthOf } from './infer.js';
 import { BUDS, FOGS, FIRST_LEN } from './layout.js';
 import { TREES } from '../data/trees.js';
 
@@ -34,6 +36,8 @@ export function auditTree(t) {
     opened.add(b.opens);
   });
   t.fogs.forEach((f, i) => { for (const id of f.chain) if (FAM[id].h > f.h || FAM[id].loner || FAM[id].mimic) out.push(`${no}の霧${i + 1}：使えない ${id}`); });
+  // 耳の縛りがあっても、癖は1つに決まる（聞いてくれる歌の全部で、同じ返事をする別の考えがない）
+  for (const [id, ear] of Object.entries(t.ears)) { const run = truthOf(id, t.vars[id]); const all = earSongs(ear).map((s) => [s, keyOf(run({ in: s }))]); const same2 = hypotheses(id).filter((h) => h.key !== `${id}:${t.vars[id]}` && all.every(([s, k]) => keyOf(h.ask({ in: s })) === k)); if (same2.length) out.push(`${no}：${FAM[id].name}は 耳の縛りで ${same2[0].key} と見分けられない`); }
   if (t.first.length !== FIRST_LEN || new Set(t.first).size < 3) out.push(`${no}：はじまりの歌`);
   if (t.echo.goals.some((g, i) => i && g <= t.echo.goals[i - 1])) out.push(`${no}：こだまの目当ての順`);
   return out;

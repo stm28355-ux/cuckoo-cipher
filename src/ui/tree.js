@@ -6,6 +6,8 @@ import { app, treeCount } from './app.js';
 import { W, SEC, TOP, ROOT, TOTAL, OVER, secTop, SPOTS, FOG_AT, ECHO_AT, OWL_AT, titleSvg } from './scenery.js';
 import { birdSvg, owlSvg, budSvg, flowerSvg, fogSvg, sunSvg, wrenSvg, berrySvg, cut, cloud, poly } from './art.js';
 import { icon } from './compose.js';
+import { OWL_NAMES } from './listen.js';
+import { tasteOf } from '../core/owls.js';
 
 const $tree = document.getElementById('tree'); const $hud = document.getElementById('hud');
 let art = null; let k = 1; let kx = 1;
@@ -33,9 +35,9 @@ export function drawTree() {
     const memo = p?.known && G.memoOf(s, 'bird', f.id);
     out.push(at(`brd${flip}${p?.known ? ' friend' : p?.log.length ? ' part' : ' new'}${here('bird', f.id)}`, x, y, `bird:${f.id}`, `${bi >= 0 ? `<span class="fl">${flowerSvg(bi)}</span>` : ''}${birdSvg(f.id)}${p?.known ? '' : '<span class="q">?</span>'}<span class="lbl">${f.name}${p?.known ? `<i class="tag">${G.varOf(s, f.id).tag}</i>` : ''}${memo ? icon('sun') : ''}</span>`));
   }
-  s.owls.forEach((p, i) => { const [x, y] = posOf('owl', i); if (i + 1 > h) return; out.push(at(`owlit${p.known ? ' friend' : ''}${here('owl', i)}`, x, y + 62, `owl:${i}`, `${owlSvg(i)}${p.known ? '' : '<span class="q">?</span>'}<span class="lbl">${p.known ? '通ってよし' : '門番'}</span>`)); });
+  s.owls.forEach((p, i) => { const [x, y] = posOf('owl', i); if (i + 1 > h) return; out.push(at(`owlit${p.known ? ' friend' : ''}${here('owl', i)}`, x, y + 62, `owl:${i}`, `${owlSvg(i)}${p.known ? '' : '<span class="q">?</span>'}<span class="lbl">${OWL_NAMES[i]}${p.known ? `<i class="tag">${tasteOf(t.owls[i]).tag}</i>${G.memoOf(s, 'owl', i) ? icon('sun') : ''}` : ''}</span>`)); });
   FOGS.forEach((f, i) => { if (f.h > h) return; const [x, y] = posOf('fog', i); const p = s.fogs[i]; out.push(at(`fogit${p.known ? ' friend' : ''}${here('fog', i)}`, x, y, `fog:${i}`, p.known ? `<span class="trio">${t.fogs[i].chain.map((b) => birdSvg(b)).join('')}</span><span class="lbl">霧の群れ${G.memoOf(s, 'fog', i) ? icon('sun') : ''}</span>` : `${fogSvg({ birds: t.fogs[i].chain.length })}<span class="lbl">霧の群れ</span>`)); });
-  if (G.echoOpen(s)) { const [x, y] = posOf('echo'); out.push(at('echoit', x, y, 'echo', `${valley()}<span class="lbl">こだま谷${s.echo.best ? `<b>${s.echo.best.toLocaleString('en-US')}</b>` : ''}</span>`)); }
+  if (G.echoOpen(s)) { const [x, y] = posOf('echo'); out.push(at(`echoit${here('echo', 0)}`, x, y, 'echo', `${valley()}<span class="lbl">こだま谷${s.echo.best ? `<b>${s.echo.best.toLocaleString('en-US')}</b>` : ''}</span>`)); }
   out.push(at(`sunit${s.dawn ? ' up' : ''}${here('first', 0)}`, 0, 330, 'first', `${sunSvg()}<span class="lbl">はじまりの歌</span>`));
   const root = TOP + SEC * 5; const mob = innerWidth < 760;
   out.push(`<div class="titlebox" style="left:${mob ? '50%' : `max(14px, ${X(-610)})`};top:${Y(mob ? root - 270 : root - 360)}">${titleSvg()}<p>鳥の伝言帖</p></div>`);

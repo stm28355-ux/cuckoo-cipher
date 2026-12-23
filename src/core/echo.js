@@ -6,6 +6,6 @@ export function echoScore(song) {
   return { sum, run: best, len: song.length };
 }
 // 止まり木の数：集めた木の実で増える
-export const PERCH_AT = [0, 0, 0, 15, 40, 75, 115, 160]; // n 羽目の止まり木に要る木の実（1〜3羽目は最初から）
+export const PERCH_AT = [0, 0, 0, 15, 45, 85, 130, 180]; // n 羽目の止まり木に要る木の実（1〜3羽目は最初から）
 export const perches = (berries) => PERCH_AT.filter((x) => berries >= x).length;
 export const nextPerch = (berries) => PERCH_AT.find((x) => berries < x) ?? null;

@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 
 const src = readFileSync(new URL('../src/ui/book.js', import.meta.url), 'utf8');
 const items = [...src.matchAll(/\{ id: '(\w+)', name: '([^']+)', fig: \(\) => `(.*?)`, text: \[(.*?)\] \}/g)];
-test('遊び方の10項目に 図と短い文がある', () => {
-  assert.equal(items.length, 10);
+test('遊び方の11項目に 図と短い文がある', () => {
+  assert.equal(items.length, 11);
   for (const [, id, name, fig, text] of items) { const lines = text.split(/', '/).map((x) => x.replace(/^'|'$/g, '')); assert.ok(fig.includes('fg'), id); assert.ok(lines.length <= 3, id); for (const l of lines) assert.ok([...l].length <= 32, `${name}：${l}（${[...l].length}字）`); }
 });
 test('画面の文に、名前の隣のかっこ説明・開発の言葉がない', () => {

@@ -3,18 +3,22 @@ import { cut, noteG, NOTE_COLOR, poly } from './art.js';
 import { noteSound, play } from './audio.js';
 
 export class Composer {
-  constructor({ max = 6, notes = [], ghosts = {}, onChange = () => {} } = {}) { this.max = max; this.notes = [...notes]; this.sel = null; this.ghosts = ghosts; this.onChange = onChange; this.root = null; }
-  html() { return `<div class="comp" data-comp><div class="comp-staff" data-comp-staff></div><div class="pipes">${[1, 2, 3, 4, 5].map((p) => `<button class="pipe p${p}" data-pipe="${p}" aria-label="${p}の音">${pipeSvg(p)}</button>`).join('')}<div class="comp-tools"><button class="mini" data-comp-act="back" aria-label="1つ消す">${icon('back')}<b>消す</b></button><button class="mini" data-comp-act="clear" aria-label="全部消す">${icon('clear')}<b>空に</b></button></div></div></div>`; }
+  // ear … 聞いてくれる歌の決まり（core/ear.js）。使えない管には葉がつまり、短い歌だけなら紙が短く、1回だけの管は吹くと休む
+  constructor({ max = 6, notes = [], ghosts = {}, ear = null, onChange = () => {} } = {}) { this.ear = ear; this.max = Math.min(max, ear?.len ?? max, ear?.once ? 5 : max); this.notes = [...notes]; this.sel = null; this.ghosts = ghosts; this.onChange = onChange; this.root = null; }
+  html() { return `<div class="comp" data-comp><div class="comp-staff" data-comp-staff></div><div class="pipes">${[1, 2, 3, 4, 5].map((p) => `<button class="pipe p${p}${this.plugged(p) ? ' plug' : ''}" data-pipe="${p}" aria-label="${p}の音" ${this.plugged(p) ? 'disabled' : ''}>${pipeSvg(p)}${this.plugged(p) ? leafSvg() : ''}</button>`).join('')}<div class="comp-tools"><button class="mini" data-comp-act="back" aria-label="1つ消す">${icon('back')}<b>消す</b></button><button class="mini" data-comp-act="clear" aria-label="全部消す">${icon('clear')}<b>空に</b></button></div></div></div>`; }
+  plugged(p) { return !!this.ear?.pipes && !this.ear.pipes.includes(p); }
+  spent(p) { return !!this.ear?.once && this.notes.some((x, i) => x === p && i !== this.sel); }
   mount(scope) { this.root = scope.querySelector('[data-comp]'); this.draw(); }
   draw() {
     if (!this.root) return;
+    if (this.ear?.once) this.root.querySelectorAll('[data-pipe]').forEach((b) => b.classList.toggle('spent', this.spent(Number(b.dataset.pipe))));
     const n = Math.max(this.max, 1); const box = this.root.clientWidth || 560; const cell = Math.min(62, Math.max(20, (box - 16) / n)); const r = Math.min(21, cell * 0.42); const step = Math.min(19, r * 1.02); const pad = 8;
     const w = n * cell + pad * 2; const h = step * 4 + r * 2.9 + 6; const Y = (p) => r * 1.45 + 2 + (5 - p) * step;
     const cur = this.sel ?? this.notes.length;
     this.root.querySelector('[data-comp-staff]').innerHTML = `<svg class="staff big" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${[1, 2, 3, 4, 5].map((p) => `<line x1="3" x2="${w - 3}" y1="${Y(p)}" y2="${Y(p)}" class="ln"/>`).join('')}${cur < n ? `<rect class="cur${this.sel === null ? '' : ' on'}" x="${pad + cur * cell + 2}" y="1" width="${cell - 4}" height="${h - 2}" rx="7"/>` : ''}${Array.from({ length: n }, (_, i) => (this.notes[i] ? noteG(this.notes[i], pad + (i + 0.5) * cell, Y(this.notes[i]), r) : this.ghosts[i] ? `<g opacity=".34">${noteG(this.ghosts[i], pad + (i + 0.5) * cell, Y(this.ghosts[i]), r)}</g>` : `<circle cx="${pad + (i + 0.5) * cell}" cy="${Y(3)}" r="2.6" class="dot"/>`)).join('')}${Array.from({ length: n }, (_, i) => `<rect class="hit" data-slot="${i}" x="${pad + i * cell}" y="0" width="${cell}" height="${h}"/>`).join('')}</svg>`;
   }
   changed() { this.draw(); this.onChange(this.notes); }
-  press(p, quiet) { if (this.sel !== null && this.sel < this.notes.length) this.notes[this.sel] = p; else if (this.notes.length < this.max) this.notes.push(p); else { play('shake'); return; } if (!quiet) noteSound(p); this.changed(); }
+  press(p, quiet) { if (this.plugged(p) || this.spent(p)) { play('shake'); return; } if (this.sel !== null && this.sel < this.notes.length) this.notes[this.sel] = p; else if (this.notes.length < this.max) this.notes.push(p); else { play('shake'); return; } if (!quiet) noteSound(p); this.changed(); }
   back() { if (!this.notes.length) return; if (this.sel !== null) { this.notes.splice(this.sel, 1); if (this.sel >= this.notes.length) this.sel = null; } else this.notes.pop(); play('press'); this.changed(); }
   clear() { this.notes = []; this.sel = null; play('page'); this.changed(); }
   set(notes) { this.notes = notes.slice(0, this.max); this.sel = null; this.changed(); }
@@ -22,11 +26,13 @@ export class Composer {
   move(d) { const at = this.sel ?? this.notes.length; const to = at + d; this.sel = to < 0 ? 0 : to >= this.notes.length ? null : to; if (!this.notes.length) this.sel = null; this.draw(); }
   key(e) {
     if (/^[1-5]$/.test(e.key)) this.press(Number(e.key)); else if (e.key === 'Backspace' || e.key === 'Delete') this.back(); else if (e.key === 'ArrowLeft') this.move(-1); else if (e.key === 'ArrowRight') this.move(1);
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { if (this.sel === null) return false; this.press(Math.min(5, Math.max(1, this.notes[this.sel] + (e.key === 'ArrowUp' ? 1 : -1)))); } else return false;
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { if (this.sel === null) return false; const d = e.key === 'ArrowUp' ? 1 : -1; let q = this.notes[this.sel] + d; while (q >= 1 && q <= 5 && (this.plugged(q) || this.spent(q))) q += d; if (q >= 1 && q <= 5) this.press(q); } else return false;
     e.preventDefault(); return true;
   }
   click(t) { const p = t.closest('[data-pipe]'); if (p) { this.press(Number(p.dataset.pipe)); return true; } const s = t.closest('[data-slot]'); if (s && this.root?.contains(s)) { this.slot(Number(s.dataset.slot)); return true; } const a = t.closest('[data-comp-act]'); if (a) { this[a.dataset.compAct](); return true; } return false; }
 }
+// つまった葉
+const leafSvg = () => `<svg class="stuck" viewBox="0 0 64 64" aria-hidden="true">${cut('M8 40C10 16 34 6 56 12C54 38 34 54 12 48Z', '#4f9a3f')}${cut('M22 58C18 40 30 26 50 28C52 48 40 60 22 58Z', '#7cbf52')}<path d="M12 47C26 38 40 26 54 14M24 56C32 48 40 40 49 30" fill="none" stroke="#2f6b2c" stroke-width="2" opacity=".6"/></svg>`;
 // 高い音ほど短い管
 const pipeSvg = (p) => { const H = 118 - p * 13; return `<svg viewBox="0 0 64 120" aria-hidden="true">${cut(poly([[9, 120 - H], [55, 120 - H + 2], [54, 118], [11, 117]]), NOTE_COLOR[p])}${cut(poly([[7, 120 - H - 7], [57, 120 - H - 6], [57, 120 - H + 9], [7, 120 - H + 8]]), '#f6e3bc', { sh: 0.5 })}${noteG(p, 32, 98, 14)}</svg>`; };
 export function icon(k) {

@@ -31,14 +31,15 @@ const HELP = () => {
 const PLAY = async () => {
   const { tap, pipe, $ } = window.__t; const G = window.__G; const S = () => window.__app.s; const out = []; let n = 0; const t0 = performance.now();
   const songs = [[1, 3, 2], [4, 2, 5, 1], [3, 3, 1, 4], [5, 2, 2, 3], [1, 4, 5]];
-  const setBirds = async (ids) => { for (let i = 0; i < ids.length; i++) { const now = window.__see.C.cv.ids[i]; if (now === ids[i]) continue; await tap(`[data-pal="${ids[i]}"]`); } };
+  const setBirds = async (ids) => { for (let i = 0; i < ids.length; i++) { const now = window.__see.C.cv.ids[i]; if (!ids[i] || now === ids[i]) continue; await tap(`[data-pal="${ids[i]}"]`); } };
   for (; n < 400 && !S().dawn; n++) {
     if (performance.now() - t0 > 55000) throw new Error(`55秒で止めた（用事 ${n}・高さ ${G.height(S())}）`);
     const task = G.nextTask(S()); let k = task.kind; let id = task.id;
     if (G.echoOpen(S()) && S().echo.got < 3 && G.height(S()) === 5 && G.friends(S()).length === 25 && k === 'first') k = 'echo';
     if (k === 'bird' || k === 'owl') {
       await tap(`[data-act="${k}:${id}"]`); if (k === 'bird' && S().birds[id]?.known) throw new Error('もう友だち');
-      for (const x of songs.slice(0, k === 'owl' ? 4 : 2)) { await pipe(x); await tap('[data-act=sing]'); }
+      const ear = window.__see.L.view.comp.ear; // 聞いてくれる歌に直す
+      for (const x0 of songs.slice(0, k === 'owl' ? 4 : 2)) { let x = x0; if (ear?.pipes) x = x.map((v) => ear.pipes[(v - 1) % ear.pipes.length]); if (ear?.once) x = [...new Set(x)]; if (ear?.len) x = x.slice(0, ear.len); await pipe(x); await tap('[data-act=sing]'); }
       await tap('[data-act=exam]');
       if (k === 'owl') { for (let i = 0; i < 6; i++) await tap(`[data-act="sort:${i}:${S().exam.qs[i].out ? 1 : 0}"]`); await tap('[data-act=sortdone]'); } else while (S().exam) { await pipe(S().exam.qs[S().exam.i].out); await tap('[data-act=answer]'); }
       if (!G.isKnown(S(), k, id)) throw new Error(`見抜けない ${k}${id}`); if (!$('.rule p').textContent) throw new Error('癖の文がない');
@@ -48,7 +49,7 @@ const PLAY = async () => {
     } else if (k === 'fog') {
       await tap(`[data-act="fog:${id}"]`); await pipe([1, 3, 2, 5]); await tap('[data-act=sing]'); await tap('[data-act="mode:row"]'); for (const b of G.treeOf(S()).fogs[id].chain) await tap(`[data-pal="${b}"]`); if (document.querySelectorAll('.strip.unfit').length) throw new Error('合う並びに × が出る'); await tap('[data-act=fogguess]'); if (!S().fogs[id].known) throw new Error('霧が晴れない'); await tap('.lf.main[data-act=back]');
     } else if (k === 'echo') {
-      await tap('[data-act=echo]'); const ids = G.treeOf(S()).echo.ids.at(-1); const slots = document.querySelectorAll('.perch').length; await setBirds(ids.slice(0, slots)); await tap('[data-act=flow]'); out.push(`こだま ${S().echo.best}・かけら ${S().echo.got}・止まり木 ${slots}`); await tap('.lf.back'); if (S().echo.got < 1) throw new Error('かけらが出ない'); S().echo.got = 3;
+      await tap('[data-act=echo]'); const full = G.friends(S()).length === 25; const ids = full ? G.treeOf(S()).echo.ids.at(-1) : G.chainers(S()); const slots = document.querySelectorAll('.perch').length; await tap('[data-act=unperch]'); await setBirds(ids.slice(0, slots)); await tap('[data-act=flow]'); out.push(`こだま ${S().echo.best}・かけら ${S().echo.got}・止まり木 ${slots}`); await tap('.lf.back'); if (full && S().echo.got < 3) throw new Error('かけらが出ない');
     } else if (k === 'first') {
       await tap('[data-act=first]'); await pipe([1, 1, 1, 1, 1, 1, 1, 1]); await tap('[data-act=trysong]'); if (S().dawn) throw new Error('ちがう歌で朝が来た'); await window.__t.wait(200); out.push(`あてはまる歌 ${$('[data-fits]').textContent}`); await pipe(G.treeOf(S()).first); if (document.querySelectorAll('.mem.hit').length !== G.memos(S()).length) throw new Error('覚えと合わない所がある'); await tap('[data-act=trysong]');
     } else throw new Error(`知らない用事 ${k}`);
@@ -69,6 +70,14 @@ async function runA() {
 async function runB() {
   const p = await tab(ports[1]); const ev = (f) => p.evaluate(`(${f})()`); const key = async (k, code = k) => { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: { Escape: 27, Enter: 13, Backspace: 8 }[k] ?? k.charCodeAt(0), text: k.length === 1 ? k : k === 'Enter' ? '\r' : undefined }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code }); await sleep(30); };
   const at = (sel) => p.evaluate(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); const mouse = (type, [x, y], b = 1) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: b, clickCount: 1 });
+  // 別の目での確かめで見つかった物（2度と起きないように）
+  await p.open('?test=start'); await ev(async () => { await window.__t.tap('[data-act=goto]'); }); ok('B 小鳥の案内を押すと その相手の所へ行く', await ev(() => document.body.dataset.screen === 'listen' && window.__see.L.view.id === 'suzume'));
+  await p.open('?test=bud'); ok('B 花が咲く途中で 木へもどっても、木では咲いている', await ev(async () => { const { wait, $ } = window.__t; window.__see.C.cv.ids = window.__G.hintBud(window.__app.s, 0, undefined, 9).show; window.__see.C.render(); $('[data-act=flow]').click(); await wait(60); const mid = window.__busy(); $('.lf.back').click(); await wait(80); return mid && window.__app.s.buds[0].open && !!$(`[data-act="bird:${window.__G.treeOf(window.__app.s).buds[0].opens}"]`); }));
+  await p.open('?test=empty'); ok('B 歌っている間に押した管も 効く', await ev(async () => { const { wait, $, pipe } = window.__t; await pipe([1, 2]); $('[data-act=sing]').click(); await wait(80); const mid = window.__busy(); $('[data-pipe="4"]').click(); await wait(60); return mid && window.__see.L.view.comp.notes.join('') === '124' && window.__app.s.songs === 1; }));
+  ok('B 続けて2回押しても 歌は1曲だけ', await ev(async () => { const { wait, $, idle } = window.__t; const n = window.__app.s.songs; $('[data-act=sing]').click(); await wait(30); $('[data-act=sing]').click(); await idle(); await wait(40); return window.__app.s.songs === n + 1; }));
+  await p.open('?test=earpipes'); ok('B 葉のつまった管は 鳴らない', await ev(async () => { const { wait } = window.__t; const c = window.__see.L.view.comp; c.clear(); document.querySelector('.pipe.plug').click(); c.key({ key: String(c.ear.pipes.includes(2) ? 4 : 2), preventDefault() {} }); await wait(20); return !c.notes.length; }));
+  await p.open('?test=earonce'); ok('B 1回だけの管は 吹くと休む', await ev(async () => { const c = window.__see.L.view.comp; c.clear(); c.press(3); c.press(3); return c.notes.join('') === '3' && document.querySelectorAll('.pipe.spent').length === 1; }));
+  await p.open('?test=first'); ok('B 歌を歌う途中で 木へもどっても エラーが出ない', await ev(async () => { const { wait, $ } = window.__t; $('[data-act=trysong]').click(); await wait(60); $('.lf.back').click(); await wait(80); return document.body.dataset.screen === 'tree'; }));
   await p.open('?test=empty');
   for (const k of ['1', '3', '5', 'Backspace', '2']) await key(k); ok('B キーで 1・3・2 が入る', await ev(() => window.__see.L.view.comp.notes.join('') === '132'));
   await key('Enter'); await ev(() => window.__t.idle()); ok('B Enter で 歌を聞かせる', await ev(() => window.__app.s.birds.suzume.log.length === 1));

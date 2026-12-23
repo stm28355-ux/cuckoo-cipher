@@ -14,13 +14,13 @@ import { say as petals } from './fx.js';
 const num = (n) => Math.round(n).toLocaleString('en-US');
 // 止まり木の列。cols … 鳥ごとの下に出す物（途中の歌）
 export function chainHtml({ k, ids, fixed = {}, head = '', tail = '', cols = [], small = false, sel = null, ghost = [] }) {
-  return `<div class="chain${small ? ' small' : ''}" style="--k:${k}">${head ? `<div class="ccol end">${head}</div>` : ''}${Array.from({ length: k }, (_, i) => { const id = ids[i]; const fx = fixed[i] !== undefined; return `<div class="ccol"><button class="perch${id ? ' has' : ''}${fx ? ' fixed' : ''}${sel === i ? ' sel' : ''}" data-act="perch:${i}" data-perch="${i}" aria-label="${i + 1}羽目${id ? ' ' + FAM[id].name : ''}">${id ? `${birdSvg(id)}<i class="tag">${G.varOf(app.s, id).tag}</i>` : ghost[i] ? `<span class="gh">${birdSvg(ghost[i])}</span>` : `<span class="no">${i + 1}</span>`}</button>${cols[i] ? `<div class="mids">${cols[i]}</div>` : ''}</div>`; }).join('')}${tail ? `<div class="ccol end goal">${tail}</div>` : ''}</div>`;
+  return `<div class="chain${small ? ' small' : ''}" style="--k:${k}">${head ? `<div class="ccol end">${head}</div>` : ''}${Array.from({ length: k }, (_, i) => { const id = ids[i]; const fx = fixed[i] !== undefined; return `<div class="ccol"><button class="perch${id ? ' has' : ''}${fx ? ' fixed' : ''}${sel === i ? ' sel' : ''}" data-act="perch:${i}" data-perch="${i}" aria-label="${i + 1}羽目${id ? ' ' + FAM[id].name : ''}">${id ? `${birdSvg(id)}<i class="tag">${G.varOf(app.s, id).tag}</i>${ghost[i] && ghost[i] !== id ? `<span class="ghb">${birdSvg(ghost[i])}</span>` : ''}` : ghost[i] ? `<span class="gh">${birdSvg(ghost[i])}</span>` : `<span class="no">${i + 1}</span>`}</button>${cols[i] ? `<div class="mids">${cols[i]}</div>` : ''}</div>`; }).join('')}${tail ? `<div class="ccol end goal">${tail}</div>` : ''}</div>`;
 }
 // 友だちの一覧。癖の種類（ならび・かず・たかさ…）で分け、短い印をいつも見せる
 export function paletteHtml(used = [], { fixed = {} } = {}) {
   const list = G.chainers(app.s); const held = new Set(Object.values(fixed));
   if (!list.length) return '<p class="blank">まだ 友だちの鳥がいない</p>';
-  const groups = Object.keys(CATS).map((c) => [c, list.filter((id) => FAM[id].cat === c)]).filter(([, l]) => l.length);
+  const groups = Object.keys(CATS).map((c) => [c, list.filter((id) => G.catOfBird(app.s, id) === c)]).filter(([, l]) => l.length);
   return `<div class="palette">${groups.map(([c, l]) => `<div class="pg c-${c}"><h4>${CATS[c].name}</h4><div>${l.map((id) => `<button class="pal${used.includes(id) ? ' used' : ''}" data-act="pal:${id}" data-pal="${id}" ${held.has(id) ? 'disabled' : ''} title="${G.varOf(app.s, id).text}">${birdSvg(id)}<i class="tag">${G.varOf(app.s, id).tag}</i></button>`).join('')}</div></div>`).join('')}</div>`;
 }
 
@@ -33,6 +33,7 @@ const fixedOf = () => (cv.mode === 'bud' ? bud().fixed : {});
 export function openChain(mode, i, el) {
   $ = el; Object.assign(cv, { mode, i, sel: null, ghost: [], msg: '', score: null, st: null, done: mode === 'bud' && app.s.buds[i].open });
   cv.ids = mode === 'bud' ? (app.s.buds[i].ids ? [...app.s.buds[i].ids] : Array.from({ length: bud().k }, (_, j) => bud().fixed[j] ?? null)) : Array.from({ length: K() }, (_, j) => app.s.echo.ids[j] ?? null);
+  if (mode === 'bud' && !cv.done && app.s.buds[i].hints) cv.ghost = G.hintBud(app.s, i, undefined, 0).show;
   render();
 }
 const live = () => cv.ids.filter(Boolean);
@@ -49,7 +50,7 @@ export function render() {
     head = `<div class="srcart">${dropSvg()}</div>${b.src.map((x) => `<div class="mid">${strip(x)}</div>`).join('')}`;
     tail = `<div class="goalart">${cv.done ? flowerSvg(cv.i) + `<span class="woke">${birdSvg(b.opens)}</span>` : budSvg(cv.i)}</div>${b.goal.map((x, j) => `<div class="mid goal ${ok[j] ? 'hit' : ''}">${strip(x)}</div>`).join('')}`;
     const all = ok.every(Boolean) && live().length === b.k;
-    body = `${chainHtml({ k: b.k, ids: cv.ids, fixed: b.fixed, head, tail, cols, sel: cv.sel, ghost: cv.ghost })}${cv.done ? `<div class="btns"><button class="lf main" data-act="visit:${b.opens}"><span>${FAM[b.opens].name}に 会う</span></button><button class="lf sub" data-act="back"><span>木へもどる</span></button></div>` : `<div class="btns"><button class="lf main${all ? ' ready' : ''}" data-act="flow" ${live().length ? '' : 'disabled'}><span>歌わせる</span></button><button class="lf sub" data-act="unperch"><span>みんな降ろす</span></button><button class="lf sub" data-act="budhint"><span>${icon('hint')}ヒント</span></button></div>${paletteHtml(cv.ids, { fixed: b.fixed })}`}`;
+    body = `${chainHtml({ k: b.k, ids: cv.ids, fixed: b.fixed, head, tail, cols, sel: cv.sel, ghost: cv.ghost })}${cv.done ? `<div class="btns"><button class="lf main" data-act="visit:${b.opens}"><span>${FAM[b.opens].name}に 会う</span></button><button class="lf sub" data-act="back"><span>木へもどる</span></button></div>` : `<div class="btns"><button class="lf main${all ? ' ready' : ''}" data-act="flow" ${live().length ? '' : 'disabled'}><span>歌わせる</span></button><button class="lf sub" data-act="unperch"><span>みんな降ろす</span></button><button class="lf sub" data-act="budhint"><span>${icon('hint')}ヒント${s.buds[cv.i].hints ? '' : `<i class="cost">${berrySvg(true)}−2</i>`}</span></button></div>${paletteHtml(cv.ids, { fixed: b.fixed })}`}`;
   } else {
     const t = G.treeOf(s); const e = cv.score ?? echoScore(f[0].end); const nx = nextPerch(G.berries(s)); const goals = t.echo.goals; const next = goals.find((g) => s.echo.best < g);
     head = `<div class="srcart">${dropSvg()}</div><div class="mid">${strip(t.drip)}</div>`;
@@ -62,17 +63,19 @@ export function render() {
 }
 function words() { if (cv.msg) return cv.msg; if (cv.done) return ''; if (!G.budReady(app.s, cv.i)) return 'まだ 鳥が 足りないみたい。ほかの枝も 見てこよう'; return live().length ? '' : '鳥を押すと 枝にとまる。歌は 左から右へ 伝わる'; }
 
+// 止まり木がいっぱい：枝をゆらして知らせる
+export function full(root) { const el = root?.querySelector('.chain'); if (!el) return; el.classList.remove('full'); void el.getBoundingClientRect(); el.classList.add('full'); }
 export function place(id, at = null) {
   if (busy() || cv.done) return; const fx = fixedOf(); const from = cv.ids.indexOf(id);
   let to = at ?? cv.sel ?? cv.ids.indexOf(null);
   if (from >= 0 && at === null) { cv.ids[from] = null; cv.sel = null; play('press'); cv.score = null; return render(); } // もう一度押すと降りる
-  if (to < 0 || fx[to] !== undefined) { play('shake'); return; }
+  if (to < 0 || fx[to] !== undefined) { play('shake'); full($); return; }
   if (from >= 0) { cv.ids[from] = cv.ids[to]; }
   cv.ids[to] = id; cv.sel = null; cv.msg = ''; cv.score = null; play('perch'); noteSound(3, id, 0.14, 0.05); render();
 }
 export function perch(i) { if (busy() || cv.done || fixedOf()[i] !== undefined) return; if (cv.ids[i]) { cv.ids[i] = null; cv.sel = null; play('press'); } else cv.sel = cv.sel === i ? null : i; cv.score = null; render(); }
 export function unperch() { if (busy()) return; const fx = fixedOf(); cv.ids = cv.ids.map((_, i) => fx[i] ?? null); cv.sel = null; cv.score = null; cv.msg = ''; play('page'); render(); }
-export function budHint() { const r = G.hintBud(app.s, cv.i); set(r.s); cv.ghost = r.show; cv.msg = `ヒント：後ろの ${r.show.filter(Boolean).length}羽が 見えた`; play('page'); render(); }
+export function budHint() { const r = G.hintBud(app.s, cv.i); set(r.s); cv.ghost = r.show; cv.msg = `ヒント：後ろの ${r.n}羽が 見えた`; play('page'); render(); }
 
 export async function doFlow() {
   if (busy() || !live().length) return; const ids = live(); const f = flow(); const b = app.settings.fast ? 70 : 120; const items = []; let t = 0;
@@ -81,13 +84,13 @@ export async function doFlow() {
   sing(f[0].src, 'flute', 8);
   let n = 0; cv.ids.forEach((id, i) => { if (!id) return; const at = n++; items.push({ at: t, fn: (fast) => { if (!fast) hop(at); } }); sing(f[0].at[i], id, cv.mode === 'bud' ? 12 : 14); });
   if (cv.mode === 'bud') {
-    const full = ids.length === cv.ids.length; const r = full ? G.tryBud(app.s, cv.i, ids) : { ok: false }; items.push({ at: t + 60, fn: () => {} }); await timeline(items);
-    if (r.ok) { set(r.s); cv.done = true; cv.ghost = []; cv.msg = ''; render(); play('bloom'); petals($.querySelector('.goalart'), 'party'); $.querySelector('.goalart').classList.add('open'); } else { play('wrong'); $.querySelector('.goalart')?.classList.add('no'); setTimeout(() => $.querySelector('.goalart')?.classList.remove('no'), 600); }
+    const full = ids.length === cv.ids.length; const r = full ? G.tryBud(app.s, cv.i, ids) : { ok: false }; if (r.ok) set(r.s); items.push({ at: t + 60, fn: () => {} }); await timeline(items); if (!$.querySelector('.chainv')) return; // 途中で木へもどっても、花は咲いている
+    if (r.ok) { cv.done = true; cv.ghost = []; cv.msg = ''; render(); play('bloom'); petals($.querySelector('.goalart'), 'party'); $.querySelector('.goalart').classList.add('open'); } else { play('wrong'); $.querySelector('.goalart')?.classList.add('no'); setTimeout(() => $.querySelector('.goalart')?.classList.remove('no'), 600); }
     return;
   }
   const r = G.tryEcho(app.s, ids); set(r.s); const el = () => $.querySelector('[data-score]'); const N = 26;
   for (let i = 1; i <= N; i++) items.push({ at: t + i * 36, fn: (fast) => { const e = el(); if (e) e.textContent = num(r.score.sum * (i / N) ** 3); if (!fast) play('tick', i); } });
-  items.push({ at: t + N * 36 + 120, fn: () => {} }); await timeline(items); cv.score = r.score;
+  items.push({ at: t + N * 36 + 120, fn: () => {} }); await timeline(items); if (!$.querySelector('.chainv')) return; cv.score = r.score;
   cv.msg = r.fresh > 0 ? 'こだまが 返ってきた。はじまりの歌の かけらだ！' : r.record ? '一番の ひびき！' : ''; render(); if (r.fresh > 0 || r.record) { play(r.fresh > 0 ? 'bloom' : 'right'); petals($.querySelector('.score'), 'party'); }
 }
 const dropSvg = () => '<svg viewBox="0 0 60 70" aria-hidden="true"><path d="M30 6C42 26 52 36 52 48a22 20 0 0 1-44 0C8 36 18 26 30 6z" fill="#5fb8e0"/><path d="M30 6C42 26 52 36 52 48a22 20 0 0 1-44 0C8 36 18 26 30 6z" fill="url(#pp)"/><path d="M18 46a12 11 0 0 0 9 12" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" opacity=".8"/></svg>';

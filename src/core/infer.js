@@ -5,6 +5,7 @@
 // の3つに使う。遊ぶ人には、残りの考えの中身は見せない。
 import { FAMILIES, FAM, DECOYS, mimicRun, variantOf } from './birds.js';
 import { TASTES, TASTE_DECOYS } from './owls.js';
+import { fitsEar } from './ear.js';
 import { rngFrom, pick, shuffle } from './rng.js';
 
 export const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -27,7 +28,6 @@ const lonerDecoys = [
 const mimicH = [
   ...FAM.kotodori.variants.map((v) => ({ key: `kotodori:${v.key}`, w: 1, ask: (q) => (q.by ? mimicRun(v.key, q.by.heard, q.in, q.by.run) : [...q.in]) })),
   { key: 'x:undo', w: 1, ask: (q) => (q.by ? [...q.by.heard] : [...q.in]) },
-  { key: 'x:bothRev', w: 0.6, ask: (q) => (q.by ? [...q.in, ...q.by.heard] : [...q.in]) },
   { key: 'x:twice', w: 0.6, ask: (q) => (q.by ? [...q.in, ...q.in] : [...q.in]) },
   { key: 'x:revIfBy', w: 0.4, ask: (q) => (q.by ? [...q.in].reverse() : [...q.in]) },
 ];
@@ -54,12 +54,14 @@ const askOf = (h) => h.ask ?? ((q) => h.ok(q.in));
 export const consistent = (hyps, log) => hyps.filter((h) => log.every((e) => eq(askOf(h)(e.q), e.out)));
 
 // 歌の候補（確かめ・ヒント用）
-export function songPool(rand, { n = 160, min = 3, max = 6 } = {}) {
-  const out = []; const seen = new Set();
+// ear … その鳥が聞いてくれる歌だけにする
+export function songPool(rand, { n = 160, min = 3, max = 6, ear = null } = {}) {
+  const out = []; const seen = new Set(); const notes = ear?.pipes ?? [1, 2, 3, 4, 5];
+  if (ear?.len) { max = Math.min(max, ear.len); min = Math.min(min, max - 1); } if (ear?.once) max = Math.min(max, 5);
   for (let guard = 0; out.length < n && guard < n * 8; guard++) {
     const len = min + Math.floor(rand() * (max - min + 1));
-    const s = Array.from({ length: len }, () => 1 + Math.floor(rand() * 5));
-    if (rand() < 0.35 && len > 2) { const i = 1 + Math.floor(rand() * (len - 1)); s[i] = s[i - 1]; }
+    const s = ear?.once ? shuffle(rand, notes).slice(0, len) : Array.from({ length: len }, () => notes[Math.floor(rand() * notes.length)]);
+    if (!ear?.once && rand() < 0.35 && len > 2) { const i = 1 + Math.floor(rand() * (len - 1)); s[i] = s[i - 1]; }
     const k = keyOf(s);
     if (!seen.has(k)) { seen.add(k); out.push(s); }
   }
@@ -68,11 +70,11 @@ export function songPool(rand, { n = 160, min = 3, max = 6 } = {}) {
 
 // 確かめの問題を選ぶ。残っている別の考えを、できるだけ多く落とす歌から順に（反例を選ぶのは計算機の得意な所）。
 // make(歌の候補, 前の問題) → q。n 問
-export function pickExam({ hyps, truth, log, seed, n = 3, make = (s) => ({ in: s }), maxOut = 10, balance = false }) {
+export function pickExam({ hyps, truth, log, seed, n = 3, make = (s) => ({ in: s }), maxOut = 10, balance = false, ear = null }) {
   const rand = rngFrom(seed);
   let left = consistent(hyps, log);
   const seen = new Set(log.map((e) => keyOf(e.q.in)));
-  const pool = songPool(rand, { n: 240, min: balance ? 3 : 3, max: balance ? 6 : 5 }).filter((s) => !seen.has(keyOf(s)));
+  const pool = songPool(rand, { n: 240, min: 3, max: balance ? 6 : 5, ear }).filter((s) => !seen.has(keyOf(s)));
   const out = [];
   let prev = log.at(-1)?.q.in;
   let yes = 0;
@@ -98,13 +100,13 @@ export function pickExam({ hyps, truth, log, seed, n = 3, make = (s) => ({ in: s
 }
 
 // 次に試すとよい歌：残っている考えの答えが、一番ばらける歌
-export function bestProbe({ hyps, log, seed, make = (s) => ({ in: s }), pool = 200 }) {
+export function bestProbe({ hyps, log, seed, make = (s) => ({ in: s }), pool = 200, ear = null }) {
   const rand = rngFrom(seed);
   const left = consistent(hyps, log);
   const prev = log.at(-1)?.q.in;
   const seen = new Set(log.map((e) => keyOf(e.q.in)));
   let best = null;
-  for (const s of songPool(rand, { n: pool, min: 3, max: 6 })) {
+  for (const s of songPool(rand, { n: pool, min: 3, max: 6, ear })) {
     if (seen.has(keyOf(s))) continue;
     const q = make(s, prev, rand);
     const bins = new Map();
@@ -120,7 +122,7 @@ export function bestProbe({ hyps, log, seed, make = (s) => ({ in: s }), pool = 2
 
 // 人の代わりに推理するボット。少しだけ考えて歌を選び、「一番ありそうな考えが半分をこえた」ら見抜いたと言う。
 // care … 歌を選ぶ時に見くらべる候補の数（1＝でたらめ、12＝よく考える人）
-export function inferBot({ hyps, truth, seed, care = 4, sure = 0.75, maxSongs = 30, start = [], make = (s) => ({ in: s }), exam = {} }) {
+export function inferBot({ hyps, truth, seed, care = 4, sure = 0.75, maxSongs = 30, start = [], make = (s) => ({ in: s }), exam = {}, ear = null }) {
   const rand = rngFrom(seed);
   const log = [...start];
   let songs = 0; let miss = 0; let exams = 0;
@@ -131,7 +133,7 @@ export function inferBot({ hyps, truth, seed, care = 4, sure = 0.75, maxSongs = 
     const top = left.reduce((a, h) => (h.w > (a?.w ?? 0) ? h : a), null);
     if (songs >= 2 && top && top.w / total >= sure) {
       exams++;
-      const qs = pickExam({ hyps, truth, log, seed: seed * 31 + exams, make, ...exam });
+      const qs = pickExam({ hyps, truth, log, seed: seed * 31 + exams, make, ear, ...exam });
       let ok = true;
       for (const q of qs) {
         const a = askOf(top)(q);
@@ -142,9 +144,9 @@ export function inferBot({ hyps, truth, seed, care = 4, sure = 0.75, maxSongs = 
       continue;
     }
     let s;
-    if (songs < 1) s = opening[0];
+    if (songs < 1 && fitsEar(ear, opening[0])) s = opening[0];
     else {
-      const cands = songPool(rand, { n: care, min: 3, max: 5 });
+      const cands = songPool(rand, { n: care, min: 3, max: 5, ear });
       let best = null;
       for (const c of cands) {
         const q = make(c, log.at(-1)?.q.in, rand);
