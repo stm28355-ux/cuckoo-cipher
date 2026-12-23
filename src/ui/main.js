@@ -1,115 +1,126 @@
-// 画面の入口。心臓部（core）の関数を呼び、描く。押した時の処理と描く処理を分ける。
-// render は仮の画面（見た目なし）。docs/plan.md の「画面の顔」を決めてから、一から書く。前のゲームの main.js・style.css を写さない。
+// 画面の入口。押した物を1か所で受け、木の全景（tree）と近づいた画面（scene）を行き来する。
 import * as G from '../core/game.js';
-import { VERSION } from '../version.js';
-import { TEST, SCENE, SCENES, scene, now, loop } from './test.js';
-import { load, save, wipe, loadSettings, saveSettings, loadRecords, saveRecords, addCount, setMax, exportText, importText } from './store.js';
-import { wake, play, setAudio } from './audio.js';
-import { openDialog, closeDialog } from './dialog.js';
-import { openGlossary } from './glossary.js';
-import { num, gain } from './format.js';
-import { startPlaylog, exportPlaylog } from './playlog.js';
+import { solve } from '../core/chain.js';
+import { FAM } from '../core/birds.js';
+import { TEST, SCENE, SCENES, scene, loop } from './test.js';
+import { app, set, persist, goTree, resetTree, treeOpen } from './app.js';
+import { paperDefs, birdSvg } from './art.js';
+import { buildScenery, closeArt, barkArt } from './scenery.js';
+import * as T from './tree.js';
+import * as L from './listen.js';
+import * as C from './chain.js';
+import * as F from './first.js';
+import * as B from './book.js';
+import { busy, skip } from './anim.js';
+import { wake, play, setAudio, noteSound } from './audio.js';
+import { saveSettings } from './store.js';
+import { startPlaylog, exportPlaylog, note } from './playlog.js';
+import { say as petals } from './fx.js';
 
-let s = load() ?? G.newGame(Date.now() % 100000);
-let rec = loadRecords();
-const settings = loadSettings();
-setAudio(settings);
-let lapStart = now();
+const $scene = document.getElementById('scene'); const $tree = T.treeEl;
+const { url, defs } = paperDefs(); app.paper = url;
+document.querySelector('#defs defs').innerHTML = defs; document.documentElement.style.setProperty('--pp', `url(${url})`);
+[1, 2, 3, 4, 5].forEach((h) => { app.close[h] = closeArt(h, url); });
+document.documentElement.style.setProperty('--bark', `url(${barkArt(url)})`); T.setArt(buildScenery(url)); setAudio(app.settings);
+let view = 'tree'; const armed = {};
+// 大きな画面では、近づいた画面と案内を、画面に合わせて大きくする
+const $hud = document.getElementById('hud');
+function fit() { const z = innerWidth < 760 ? 1 : Math.min(innerWidth / 1366, innerHeight / 657); $scene.style.zoom = Math.min(1.8, Math.max(1, z)).toFixed(3); $hud.style.zoom = Math.min(1.35, Math.max(1, z)).toFixed(3); }
+fit();
+window.addEventListener('keydown', wake); window.addEventListener('pointerdown', wake);
 
-// ---- 確かめの場面（?test=名前）。tools/shots.mjs が全部を4つの大きさで撮る ----
-// start（始まり）と play（遊んでいる所）は必ず残す（道具/顔を並べる.mjs が、直前のゲームと並べるのに使う）
-scene('start', '始まり', () => { s = G.newGame(1); });
-scene('play', '遊んでいる所', () => { s = { ...G.newGame(1), pts: 18, turns: 12 }; });
-scene('long', '一番長くなる記録（はみ出しの確かめ）', () => {
-  s = { ...G.newGame(1), pts: 99999, turns: 9999, last: { a: 'shake', gain: 9999 } };
-  rec = { counts: { push: 9999, shake: 9999 }, max: { gain: 9999 }, playSec: 5000, laps: [4999, 4999, 4999] };
-});
-scene('help', '遊び方と用語集', () => () => openGlossary('shake'));
-scene('settings', '設定', () => () => openSettings());
+// 画面を移る道は、この2つだけ
+function enter(name, open) { skip(); view = name; $scene.hidden = false; $scene.className = `v-${name}`; $scene.scrollTop = 0; document.body.dataset.screen = name; open($scene); play('page'); }
+function leave() { skip(); if (view === 'tree') return; const from = view; view = 'tree'; if (app.s.exam) set(G.leaveExam(app.s)); $scene.hidden = true; $scene.innerHTML = ''; document.body.dataset.screen = 'tree'; T.drawTree(); if (from !== 'book') T.goTask(); play('page'); }
 
-// ---- 描く（仮） ----
-const $app = document.getElementById('app');
-function render() {
-  document.body.dataset.screen = 'play'; // 操作の記録が画面の名前に使う。画面ごとに変える
-  $app.innerHTML = `<p>仮の画面（見た目はまだない）</p>
-    <p>今やること：${G.nextTask(s).text}</p>
-    <p>${num(s.pts)} 点 ${s.last ? `${G.ACTS[s.last.a].name} ${gain(s.last.gain)}` : ''}</p>
-    <p>${Object.entries(G.ACTS).map(([id, a]) => `<button data-act="act:${id}" ${G.canAct(s, id) ? '' : 'disabled'}>${a.name}</button>`).join(' ')}</p>
-    <p><button data-act="help">遊び方</button> <button data-act="settings">設定</button></p>`;
-}
-
-// ---- 押した時 ----
-function persist() { save(s); saveRecords(rec); }
-
-function doAct(id) {
-  const before = s;
-  s = G.act(s, id);
-  if (s === before) return;
-  addCount(rec, id);
-  setMax(rec, 'gain', s.last.gain);
-  play('ok');
-  if (G.segmentOf(s) !== G.segmentOf(before)) {
-    rec.laps.push(Math.round((now() - lapStart) / 1000));
-    lapStart = now();
-  }
-  persist();
-  render();
-}
-
-function openSettings() {
-  openDialog({
-    title: '設定',
-    kind: 'settings',
-    body: (el) => {
-      el.innerHTML = `
-        <label><span>音量</span><input type="range" min="0" max="1" step="0.05" value="${settings.volume}" data-act="volume"></label>
-        <label><span>音を切る</span><input type="checkbox" ${settings.mute ? 'checked' : ''} data-act="mute"></label>
-        <div><span>保存</span><button data-act="export">書き出す</button><button data-act="import">読み込む</button></div>
-        <textarea data-io rows="3" placeholder="書き出した文字列"></textarea>
-        <div><span>操作の記録</span><button data-act="playlog">書き出す</button></div>
-        <div><span>初めから</span><button data-act="reset">消して始める</button></div>
-        <p>版 ${VERSION}</p>`;
-      const io = el.querySelector('[data-io]');
-      el.querySelector('[data-act=volume]').addEventListener('input', (e) => { settings.volume = Number(e.target.value); setAudio(settings); saveSettings(settings); });
-      el.querySelector('[data-act=mute]').addEventListener('change', (e) => { settings.mute = e.target.checked; setAudio(settings); saveSettings(settings); });
-      el.querySelector('[data-act=export]').addEventListener('click', () => { io.value = exportText(s); io.select(); });
-      el.querySelector('[data-act=import]').addEventListener('click', () => {
-        try { s = importText(io.value); persist(); render(); closeDialog('import'); } catch (err) { io.value = ''; io.placeholder = err.message; }
-      });
-      el.querySelector('[data-act=playlog]').addEventListener('click', exportPlaylog);
-      const reset = el.querySelector('[data-act=reset]');
-      let armed = -1e9; // 初めを 0 にすると、読み込んでから3秒以内は1回で効いてしまう（Tiltbox Knight 1.0.1）
-      reset.addEventListener('click', () => {
-        if (performance.now() - armed > 3000) { armed = performance.now(); reset.textContent = 'もう一度押すと消える'; return; }
-        wipe(); s = G.newGame(Date.now() % 100000); persist(); render(); closeDialog('reset');
-      });
-    },
-  });
-}
+const twice = (el, key, text, fn) => { const now = performance.now(); if (now - (armed[key] ?? -1e9) < 3500) { armed[key] = -1e9; fn(); } else { armed[key] = now; const sp = el.querySelector('span') ?? el; sp.textContent = text; play('press'); } };
+const DO = {
+  back: () => leave(), goto: () => T.goTask(), climb: (n) => T.climb(Number(n)), book: () => enter('book', (el) => B.openBook('birds', el)), trees: () => enter('book', (el) => B.openBook('trees', el)), tab: (k) => { play('page'); B.openBook(k, $scene); },
+  bird: (id) => enter('listen', (el) => L.openListen('bird', id, el)), owl: (i) => enter('listen', (el) => L.openListen('owl', Number(i), el)), fog: (i) => enter('listen', (el) => L.openListen('fog', Number(i), el)),
+  bud: (i) => enter('chain', (el) => C.openChain('bud', Number(i), el)), echo: () => enter('chain', (el) => C.openChain('echo', 0, el)), first: () => enter('first', (el) => F.openFirst(el)), visit: (id) => enter('listen', (el) => L.openListen('bird', id, el)),
+  sing: () => { note('歌', `${L.view.kind}:${L.view.id}:${L.view.comp.notes.join('')}`); L.doSing(); }, exam: () => { note('見抜いた', `${L.view.kind}:${L.view.id}`); L.doExam(); }, answer: () => { note('答え', L.view.comp.notes.join('')); L.doAnswer(); }, quit: () => { set(G.leaveExam(app.s)); L.openListen(L.view.kind, L.view.id, $scene); play('page'); }, copyq: () => { const q = app.s.exam.qs[app.s.exam.i]; L.view.comp.set(q.by ? G.makeQ(app.s, 'bird', L.view.id, q.in, q.by).in : q.in); play('page'); },
+  sort: (i, v) => L.sortSet(Number(i), v === '1'), sortdone: () => L.doSort(), hint: () => { note('ヒント', `${L.view.kind}:${L.view.id}`); L.doHint(); }, giveup: (_, __, el) => twice(el, 'giveup', 'もう一度押すと 見える', () => { note('答えを見る', `${L.view.id}`); L.giveUp(); }), reuse: (i) => L.reuse(Number(i)), again: () => { L.view.again = true; L.view.card = false; L.render(); }, card: () => { L.view.again = false; L.view.card = true; L.render(); },
+  by: () => { const l = G.chainers(app.s).filter((x) => x !== L.view.id); L.setBy(l[(l.indexOf(L.view.by) + 1) % l.length]); play('perch'); }, mode: (m) => { if (m === 'row' && !L.view.ids.length) L.view.ids = G.treeOf(app.s).fogs[L.view.id].chain.map(() => null); L.setMode(m); }, fogguess: () => { note('並び', L.view.ids.join('>')); L.guessFog(); },
+  pal: (id) => (view === 'chain' ? C.place(id) : fogPlace(id)), perch: (i) => (view === 'chain' ? C.perch(Number(i)) : fogPerch(Number(i))), flow: () => { note('並び', `${C.cv.mode}${C.cv.i}:${C.cv.ids.join('>')}`); C.doFlow(); }, unperch: () => C.unperch(), budhint: () => { note('ヒント', `bud${C.cv.i}`); C.budHint(); },
+  trysong: async () => { note('はじまりの歌', F.fv.comp.notes.join('')); if ((await F.trySong()) === 'dawn') dawn(); }, listenfirst: () => F.playFirst(), totree: (n) => { if (!treeOpen(Number(n))) return; goTree(Number(n)); T.buildTree(); leave(); T.goTask(false); },
+  playlog: () => exportPlaylog(), reset: (_, __, el) => twice(el, 'reset', 'もう一度押すと 消える', () => { resetTree(); T.buildTree(); leave(); T.goTask(false); }),
+};
+function fogPlace(id, at = null) { const v = L.view; const n = G.treeOf(app.s).fogs[v.id].chain.length; const ids = v.ids.length ? [...v.ids] : Array(n).fill(null); const from = ids.indexOf(id); if (from >= 0 && at === null) { ids[from] = null; L.setIds(ids); play('press'); return; } const to = at ?? ids.indexOf(null); if (to < 0) { play('shake'); return; } if (from >= 0) ids[from] = ids[to]; ids[to] = id; play('perch'); noteSound(3, id, 0.14, 0.05); L.setIds(ids); }
+function fogPerch(i) { const ids = [...L.view.ids]; ids[i] = null; L.setIds(ids); play('press'); }
 
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-act]');
-  if (!el || el.disabled) return;
-  wake();
-  const a = el.dataset.act;
-  if (a.startsWith('act:')) doAct(a.slice(4));
-  else if (a === 'help') openGlossary();
-  else if (a === 'settings') openSettings();
+  if (drag.moved) return;
+  const comp = view === 'listen' ? L.view.comp : view === 'first' ? F.fv.comp : null;
+  if (busy()) { skip(); if (!e.target.closest('[data-act=back]')) return; }
+  if (comp?.click(e.target)) return;
+  const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
+  const [a, ...rest] = el.dataset.act.split(':'); DO[a]?.(rest[0], rest[1], el);
 });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { leave(); return; }
+  if (e.target.matches?.('input, textarea')) return;
+  if (busy()) { if (['Enter', ' '].includes(e.key)) { skip(); e.preventDefault(); } return; }
+  const comp = view === 'listen' && !L.view.card && L.view.mode !== 'row' && !(L.view.mode === 'exam' && L.view.kind === 'owl') ? L.view.comp : view === 'first' ? F.fv.comp : null;
+  if (comp?.root?.isConnected && comp.key(e)) return;
+  if (e.key === 'Enter' && !e.repeat && document.activeElement?.tagName !== 'BUTTON') { const b = $scene.querySelector('.lf.main:not([disabled])'); if (b && view !== 'tree') { e.preventDefault(); b.click(); } }
+});
+$scene.addEventListener('input', (e) => { const k = e.target.dataset.set; if (!k) return; app.settings[k] = e.target.type === 'checkbox' ? e.target.checked : Number(e.target.value); setAudio(app.settings); saveSettings(app.settings); if (k === 'volume') noteSound(3); });
 
-// ---- 始める ----
-let after = null;
-if (TEST && SCENES[SCENE]) after = SCENES[SCENE].setup() ?? null;
-render();
-after?.();
+// ドラッグ：一覧や枝の鳥を、枝の好きな所へ
+const drag = { id: null, el: null, x: 0, y: 0, moved: false, ghost: null };
+function endDrag() { drag.ghost?.remove(); drag.ghost = null; drag.id = null; document.querySelectorAll('.perch.over').forEach((x) => x.classList.remove('over')); }
+document.addEventListener('pointerdown', (e) => { drag.moved = false; const p = e.target.closest('.pal:not([disabled]), .perch.has:not(.fixed)'); if (!p || busy() || e.button) return; const id = p.dataset.pal ?? (view === 'chain' ? C.cv.ids : L.view.ids)[Number(p.dataset.perch)]; Object.assign(drag, { id, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', fromPal: !!p.dataset.pal }); });
+document.addEventListener('pointermove', (e) => {
+  if (!drag.id) return; const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
+  if (!drag.ghost) { if (Math.hypot(dx, dy) < 9) return; if (drag.touch && drag.fromPal && Math.abs(dy) < Math.abs(dx)) { drag.id = null; return; } drag.moved = true; drag.ghost = document.createElement('div'); drag.ghost.className = 'dragbird'; drag.ghost.innerHTML = birdSvg(drag.id); document.body.append(drag.ghost); }
+  drag.ghost.style.left = `${e.clientX}px`; drag.ghost.style.top = `${e.clientY}px`; const o = document.elementFromPoint(e.clientX, e.clientY)?.closest('.perch:not(.fixed)'); document.querySelectorAll('.perch.over').forEach((x) => x !== o && x.classList.remove('over')); o?.classList.add('over');
+});
+document.addEventListener('pointerup', (e) => { if (!drag.id) return; const id = drag.id; const was = drag.ghost; endDrag(); if (!was) return; setTimeout(() => { drag.moved = false; }, 60); const o = document.elementFromPoint(e.clientX, e.clientY)?.closest('.perch:not(.fixed)'); if (o) (view === 'chain' ? C.place : fogPlace)(id, Number(o.dataset.perch)); else { const ids = view === 'chain' ? C.cv.ids : L.view.ids; const i = ids.indexOf(id); if (i >= 0) (view === 'chain' ? C.perch : fogPerch)(i); } });
+document.addEventListener('pointercancel', endDrag); window.addEventListener('blur', endDrag);
+document.addEventListener('dragstart', (e) => e.preventDefault());
+
+// 朝：木へもどって、てっぺんから日がのぼる
+function dawn() { leave(); T.scrollToY(260, false); document.body.classList.add('sunrise'); play('dawn'); setTimeout(() => petals(document.querySelector('.sunit'), 'party'), 700); setTimeout(() => { document.body.classList.remove('sunrise'); if (view === 'tree') enter('first', (el) => F.openFirst(el)); }, 3600); }
+
+let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { fit(); const y = $tree.scrollTop / $tree.scrollHeight; T.buildTree(); $tree.scrollTop = y * $tree.scrollHeight; if (view === 'listen') L.render(); else if (view === 'first') F.render(); else if (view === 'chain') C.render(); }, 160); });
+
+// ── 確かめの場面（?test=名前）
+const know = (s, ids) => { for (const id of ids) { for (const x of [[1, 3, 2], [4, 2, 5, 1], [3, 3, 1]]) s = G.sing(s, 'bird', id, x).s; s = { ...s, birds: { ...s.birds, [id]: { ...s.birds[id], known: true, got: 4 } } }; } return s; };
+function upTo(h, { all = false } = {}) { // 高さ h まで登った状態
+  let s = G.newGame(1); const t = G.treeOf(s);
+  for (let n = 1; n <= h; n++) { s = know(s, t.free[n].filter(() => n < h || all)); if (n < h || all) { t.buds.forEach((b, i) => { if (b.h === n) { const sol = solve({ src: b.src, goal: b.goal, k: b.k, birds: G.chainers(s), vars: t.vars, fixed: b.fixed, limit: 1 })[0] ?? b.sol; s = { ...s, buds: s.buds.map((x, j) => (j === i ? { ...x, open: true, ids: sol } : x)) }; } }); s = know(s, t.buds.filter((b) => b.h === n).map((b) => b.opens)); for (const x of [[1, 3, 5], [5, 1], [2, 2, 4], [4, 3, 1, 1]]) s = G.sing(s, 'owl', n - 1, x).s; s = { ...s, owls: s.owls.map((o, i) => (i === n - 1 ? { ...o, known: true, got: 6 } : o)) }; } }
+  return s;
+}
+const go = (s, a) => { app.s = s; app.book.games[app.book.cur] = s; T.buildTree(); T.goTask(false); if (a) { const [x, ...r] = a.split(':'); DO[x](...r); } };
+const songs = (s, kind, id, list, by) => list.reduce((x, n) => G.sing(x, kind, id, n, by).s, s);
+scene('start', '始まり', () => () => go(G.newGame(1)));
+scene('play', '鳥に聞かせている所', () => () => go(songs(upTo(2), 'bird', G.treeOf(app.s).free[2][0], [[1, 2, 3], [3, 3, 5, 1], [2, 4, 4, 4], [5, 5, 2, 1, 1]]), `bird:${G.treeOf(app.s).free[2][0]}`));
+scene('tree2', '2段目の木', () => () => go(upTo(2)));
+scene('tree4', '4段目の木', () => () => go(upTo(4)));
+scene('empty', '初めて聞く所', () => () => go(G.newGame(1), 'bird:suzume'));
+scene('exam', '確かめ', () => () => { go(songs(upTo(2), 'bird', G.treeOf(app.s).free[2][0], [[1, 2, 3], [3, 3, 5, 1]]), `bird:${G.treeOf(app.s).free[2][0]}`); L.doExam(); });
+scene('learned', '見抜いた後', () => () => go(upTo(3), 'bird:kawasemi'));
+scene('owl', 'ふくろう', () => () => go(songs(upTo(2), 'owl', 1, [[1, 3, 5], [2, 2], [3, 1, 4, 4], [5, 4, 3], [1, 2, 1, 2], [3, 3, 3]]), 'owl:1'));
+scene('owlexam', 'ふくろうの確かめ', () => () => { go(songs(upTo(2), 'owl', 1, [[1, 3, 5], [2, 2], [3, 1, 4, 4], [5, 4, 3]]), 'owl:1'); L.doExam(); });
+scene('fog', '霧の群れ', () => () => { go(songs(upTo(3), 'fog', 0, [[1, 2, 3], [5, 3, 1, 4], [2, 2, 5, 1]]), 'fog:0'); });
+scene('fogrow', '霧の並びを当てる', () => () => { go(songs(upTo(4, { all: true }), 'fog', 2, [[1, 2, 3], [5, 3, 1, 4], [2, 2, 5, 1]]), 'fog:2'); DO.mode('row'); ['suzume', 'onaga', 'hibari'].forEach((x) => fogPlace(x)); });
+scene('bud', 'つぼみ（はじめ）', () => () => { go(know(G.newGame(1), ['suzume', 'shijukara']), 'bud:0'); C.place('suzume'); });
+scene('budlong', 'つぼみ（4羽・2つの歌）', () => () => { go(upTo(5, { all: true }), 'bud:9'); });
+scene('budtwin', 'つぼみ（2つの歌・まだ）', () => () => { const s = upTo(4); go(know({ ...s, buds: s.buds.map((b, i) => (i > 5 ? { open: false, hints: 0 } : b)) }, G.treeOf(s).free[4]), 'bud:7'); G.chainers(app.s).slice(-2).forEach((x) => C.place(x)); });
+scene('echo', 'こだま谷', () => () => { const s = upTo(5, { all: true }); go(s, 'echo'); G.treeOf(s).echo.ids[1].forEach((x) => C.place(x)); });
+scene('first', 'はじまりの歌', () => () => { go(upTo(4, { all: true }), 'first'); F.fv.comp.set([1, 3, 2, 5, 4, 4, 2, 1]); });
+scene('dawn', '朝', () => () => go({ ...upTo(5, { all: true }), dawn: true }));
+scene('book', '鳥の帖', () => () => go(upTo(4), 'book'));
+scene('how', '遊び方', () => () => { go(G.newGame(1), 'book'); DO.tab('how'); });
+scene('trees', '木と記録', () => () => go(upTo(4), 'trees'));
+scene('settings', '設定', () => () => { go(G.newGame(1), 'book'); DO.tab('set'); });
+scene('kotodori', 'まねる鳥', () => () => go(songs(upTo(5, { all: true }), 'bird', 'kotodori', [[1, 2, 3], [4, 2, 5]], 'suzume'), 'bird:kotodori'));
+
+// ── 始める
+T.buildTree(); T.goTask(false);
+if (TEST && SCENES[SCENE]) SCENES[SCENE].setup()?.();
 if (!TEST) startPlaylog();
-window.__scenes = Object.entries(SCENES).map(([name, v]) => ({ name, note: v.note }));
-window.__ready = true;
-
-let saveIn = 5000;
-loop((dt) => {
-  if (document.hidden) return;
-  rec.playSec += dt / 1000;
-  saveIn -= dt;
-  if (saveIn <= 0) { saveIn = 5000; if (!TEST) saveRecords(rec); }
-});
+window.__scenes = Object.entries(SCENES).map(([name, v]) => ({ name, note: v.note })); window.__app = app; window.__G = G; window.__ready = true;
+let keep = 5000;
+loop((dt) => { if (document.hidden) return; app.rec.playMs += dt; app.s.ms = (app.s.ms ?? 0) + dt; keep -= dt; if (keep < 0) { keep = 5000; persist(); } });
+export { FAM };

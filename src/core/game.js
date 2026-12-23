@@ -12,6 +12,7 @@ export const BASKET = { bird: 8, owl: 14, fog: 10 }; // 最初にかごに入っ
 export const EXAM_N = { bird: 3, owl: 6 };
 export const MISS_COST = 2;
 export const HINT_COST = 2;
+export const SAVE_VERSION = 1;
 export const MAX_SONG = 6; // 笛で吹ける長さ
 export const BUD_BERRIES = 3;
 
@@ -211,3 +212,6 @@ export function nextTask(s) {
   return { kind: 'first', id: 0, text: 'てっぺんで はじまりの歌を 思い出そう' };
 }
 export { FAM, FAMILIES };
+// 霧の群れ：置いてみた並びなら、その歌に何と返すか（右の紙に ○× を出す）
+export const fogSays = (s, ids, song) => through(song, ids, treeOf(s).vars, 60);
+export const stepsOf = (song, ids, vars) => steps(song, ids, vars);

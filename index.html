@@ -3,14 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cuckoo Cipher</title>
+<meta name="description" content="歌に癖をつけて返す鳥たち。癖を見抜き、並べて、はじまりの歌を思い出すルール推理ゲーム">
+<title>Cuckoo Cipher｜鳥の伝言帖</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='15' cy='16' r='12' fill='%2393a2bf'/><circle cx='19' cy='12' r='2.4' fill='%23222'/><path d='M25 14l7 2-7 3z' fill='%23f08a3a'/></svg>">
 <link rel="stylesheet" href="style.css">
 </head>
-<!-- 仮の画面。骨組み（どこに何を置くか）は入れていない。docs/plan.md の「画面の顔」を決めてから、ここに描く。
-     決めたら data-face に一言を書く（none のまま 0.2.0 に上げるとテストが止める） -->
-<body data-screen="start" data-face="none">
-<div id="app"></div>
-<div id="dialog-root"></div>
+<!-- 画面の顔：縦に長い1本の木（貼り絵）。鳥に近づくと画面ごと枝へ移る。窓は出さない -->
+<body data-screen="tree" data-face="夜明け前の木を登る貼り絵">
+<svg id="defs" width="0" height="0" aria-hidden="true" style="position:absolute"><defs></defs></svg>
+<div id="tree"></div>
+<div id="hud"></div>
+<div id="scene" hidden></div>
+<div id="fx" aria-hidden="true"></div>
 <script type="module" src="src/ui/main.js"></script>
 </body>
 </html>

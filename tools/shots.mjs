@@ -12,10 +12,11 @@ const arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 const out = args[0] && !args[0].startsWith('--') ? args[0] : join(tmpdir(), `shots-${Date.now()}`);
 const browser = arg('--browser', 'chrome');
 const only = arg('--only', null)?.split(',');
+const size = arg('--size', null); // 例 1920x1080（1つの大きさだけ）
 // 1366×657 は、1366×768 のノートPCでブラウザの枠を引いた中身（Rucksack Relay で、768 では収まり 657 で切れた）
-const SIZES = [[1920, 1080, false], [1366, 657, false], [1024, 768, false], [375, 812, true]];
+const SIZES = [[1920, 1080, false], [1366, 657, false], [1024, 768, false], [375, 812, true], [812, 375, true]].filter(([w, h]) => !size || size === `${w}x${h}`);
 const PORT = 5390;
-const base = `http://localhost:${PORT}`;
+const base = (k = 0) => `http://localhost:${PORT + k}`; // 大きさごとに別の入口（保存が混ざらないように）
 mkdirSync(out, { recursive: true });
 
 // はみ出し・切れた文字・小さすぎる文字
@@ -26,6 +27,8 @@ const CHECK = `(() => {
   for (const el of document.querySelectorAll('body *')) {
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    // 絵の中の部品（SVG の中・背景の貼り絵）は、画面の端で切れてよい。文字の札とボタンだけを見る
+    if (el.ownerSVGElement || el.closest('.arts, .mist, #fx') || el.classList.contains('world')) continue;
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) continue;
     const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).join('.') : '';
@@ -53,32 +56,39 @@ async function open(p, url) {
   throw new Error(`開けない：${url}`);
 }
 
-const server = await serve(PORT);
+const servers = await Promise.all(SIZES.map((_, k) => serve(PORT + k)));
 const prof = join(tmpdir(), `shots-prof-${Date.now()}`);
 const conn = await launch({ browser, headless: true, port: 9390, userDataDir: prof });
 try {
-  const { targetId } = await conn.send('Target.createTarget', { url: 'about:blank' });
-  const p = await attach(conn, targetId);
-  await p.send('Page.enable');
-  await open(p, `${base}/?test`);
-  const scenes = (await p.evaluate('window.__scenes')).filter((s) => !only || only.includes(s.name));
+  const tab = async () => {
+    const { targetId } = await conn.send('Target.createTarget', { url: 'about:blank' });
+    const p = await attach(conn, targetId);
+    await p.send('Page.enable');
+    return p;
+  };
+  const first = await tab();
+  await open(first, `${base()}/?test`);
+  const scenes = (await first.evaluate('window.__scenes')).filter((s) => !only || only.includes(s.name));
   let bad = 0;
-  for (const [w, h, mobile] of SIZES) {
+  // 大きさごとに1枚のタブで、同時に撮る（全部を順に撮ると2分を越えた）
+  await Promise.all(SIZES.map(async ([w, h, mobile], k) => {
+    const p = await tab();
     await p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
+    await open(p, `${base(k)}/?test`);
     for (const sc of scenes) {
       await p.evaluate('localStorage.clear()');
-      await open(p, `${base}/?test=${sc.name}`);
-      await sleep(300);
+      await open(p, `${base(k)}/?test=${sc.name}`);
+      await sleep(350);
       const { data } = await p.send('Page.captureScreenshot', { format: 'png' });
       writeFileSync(join(out, `${w}x${h}-${sc.name}.png`), Buffer.from(data, 'base64'));
       const issues = await p.evaluate(CHECK);
       bad += issues.length;
-      console.log(`${issues.length ? '×' : '○'} ${w}x${h} ${sc.name}（${sc.note}）${issues.length ? '\n    ' + issues.join('\n    ') : ''}`);
+      if (issues.length || args.includes('--all')) console.log(`${issues.length ? '×' : '○'} ${w}x${h} ${sc.name}（${sc.note}）${issues.length ? '\n    ' + issues.join('\n    ') : ''}`);
     }
-  }
+  }));
   console.log(`\n写真：${out}（${SIZES.length * scenes.length} 枚）。見つかったこと ${bad} 件`);
 } finally {
   await conn.close();
-  server.close();
+  for (const v of servers) v.close();
   try { rmSync(prof, { recursive: true, force: true }); } catch { /* 使用中 */ }
 }
