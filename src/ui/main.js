@@ -59,6 +59,11 @@ document.addEventListener('click', (e) => {
   }
   push(e.target);
 });
+// 右クリック（指の長押し）：歌の音・枝の鳥を外す
+document.addEventListener('contextmenu', (e) => {
+  const comp = view === 'listen' ? L.view.comp : view === 'first' ? F.fv.comp : null; const p = e.target.closest('.perch.has:not(.fixed)'); if (!p && !e.target.closest('[data-slot]')) return;
+  e.preventDefault(); if (busy()) skip(); if (p) DO.perch(p.dataset.perch); else comp?.menu(e.target);
+});
 let started = '';
 function push(target) {
   if (!target) return; const comp = view === 'listen' ? L.view.comp : view === 'first' ? F.fv.comp : null;
@@ -122,6 +127,7 @@ scene('budlong', 'つぼみ（4羽・2つの歌）', () => () => { go(upTo(5, { 
 scene('budtwin', 'つぼみ（2つの歌・まだ）', () => () => { const s = upTo(4); go(know({ ...s, buds: s.buds.map((b, i) => (i > 5 ? { open: false, hints: 0 } : b)) }, G.treeOf(s).free[4]), 'bud:7'); G.chainers(app.s).slice(-2).forEach((x) => C.place(x)); });
 scene('echo', 'こだま谷', () => () => { const s = upTo(5, { all: true }); go(s, 'echo'); G.treeOf(s).echo.ids[2].forEach((x) => C.place(x)); });
 scene('first', 'はじまりの歌', () => () => { go(upTo(4, { all: true }), 'first'); F.fv.comp.set([1, 3, 2, 5, 4, 4, 2, 1]); });
+scene('firstshard', 'はじまりの歌（かけら2つ）', () => () => { const s = upTo(5, { all: true }); go({ ...s, echo: { ...s.echo, got: 2 }, first: [1, 3, 2, 5, 4, 4, 2, 1] }, 'first'); });
 scene('dawn', '朝', () => () => go({ ...upTo(5, { all: true }), dawn: true }));
 scene('book', '鳥の帖', () => () => go(upTo(4), 'book'));
 scene('how', '遊び方', () => () => { go(G.newGame(1), 'book'); DO.tab('how'); });

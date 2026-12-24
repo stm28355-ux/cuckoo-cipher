@@ -7,6 +7,7 @@ import { W, SEC, TOP, ROOT, TOTAL, OVER, secTop, SPOTS, FOG_AT, ECHO_AT, OWL_AT,
 import { birdSvg, owlSvg, budSvg, flowerSvg, fogSvg, sunSvg, wrenSvg, berrySvg, cut, cloud, poly } from './art.js';
 import { icon } from './compose.js';
 import { OWL_NAMES } from './listen.js';
+import { nextPerch } from '../core/echo.js';
 import { tasteOf } from '../core/owls.js';
 
 const $tree = document.getElementById('tree'); const $hud = document.getElementById('hud');
@@ -46,7 +47,7 @@ export function drawTree() {
   $tree.querySelector('.items').innerHTML = out.join('');
   const known = G.friends(s).length + s.owls.filter((o) => o.known).length + s.fogs.filter((f) => f.known).length;
   $tree.querySelector('.world').classList.toggle('dawn', s.dawn); $tree.querySelector('.night').style.opacity = s.dawn ? 0 : (0.3 * (1 - known / 33)).toFixed(3);
-  $hud.innerHTML = `<button class="wrenbox" data-act="goto">${wrenSvg()}<span class="leafsay">${task.text}</span></button><div class="count" aria-label="木の実">${berrySvg(true)}<b>${G.berries(s)}</b></div><nav class="rope"><button data-act="first" aria-label="はじまりの歌">${icon('sun')}</button>${[5, 4, 3, 2, 1].map((n) => `<button data-act="climb:${n}" class="${n > h ? 'off' : ''}" ${n > h ? 'disabled' : ''}>${HEIGHTS[n]}</button>`).join('')}<button data-act="book" class="bk" aria-label="鳥の帖">${icon('book')}<span>帖</span></button></nav>`;
+  $hud.innerHTML = `<button class="wrenbox" data-act="goto">${wrenSvg()}<span class="leafsay">${task.text}</span></button><div class="count" aria-label="木の実">${berrySvg(true)}<b>${G.berries(s)}</b>${G.echoOpen(s) && nextPerch(G.berries(s)) ? `<small>あと ${nextPerch(G.berries(s)) - G.berries(s)} で <i>こだま谷の </i><span>止まり木 ＋1</span></small>` : ''}</div><nav class="rope"><button data-act="first" aria-label="はじまりの歌">${icon('sun')}</button>${[5, 4, 3, 2, 1].map((n) => `<button data-act="climb:${n}" class="${n > h ? 'off' : ''}" ${n > h ? 'disabled' : ''}>${HEIGHTS[n]}</button>`).join('')}<button data-act="book" class="bk" aria-label="鳥の帖">${icon('book')}<span>帖</span></button></nav>`;
   mark();
 }
 const valley = () => `<svg class="valley" viewBox="0 0 240 150" aria-hidden="true">${cut(poly([[0, 140], [46, 52], [92, 140]]), '#7fa8c8')}${cut(poly([[60, 140], [128, 26], [196, 140]]), '#5f8cb4')}${cut(poly([[148, 140], [200, 62], [240, 140]]), '#8fb8d4')}${cut(poly([[112, 54], [128, 26], [145, 54], [134, 50], [126, 58]]), '#fff', { sh: 0 })}${cut(cloud(120, 128, 110, 44), '#f4f9fb', { o: 0.92 })}</svg>`;

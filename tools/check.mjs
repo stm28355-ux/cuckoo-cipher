@@ -23,13 +23,14 @@ conn.on((m) => { if (m.method === 'Runtime.exceptionThrown') errors.push(m.param
 const HELP = () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const next = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); }); const $ = (s) => document.querySelector(s);
   const idle = async () => { for (let i = 0; i < 400; i++) { await next(); await next(); if (!window.__busy()) return; document.body.click(); await next(); } throw new Error('動きが終わらない'); };
-  const tap = async (sel) => { const e = $(sel); if (!e) throw new Error(`押す物がない：${sel}（${document.body.dataset.screen}）`); if (e.disabled) throw new Error(`押せない：${sel}`); e.click(); await idle(); };
+  const tap = async (sel) => { const e = $(sel); if (!e) throw new Error(`押す物がない：${sel}（${document.body.dataset.screen}）`); if (e.disabled) throw new Error(`押せない：${sel}`); const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') throw new Error(`見えていない物を押そうとした：${sel}（${document.body.dataset.screen}）`); e.click(); await idle(); };
   const pipe = async (song) => { await tap('[data-comp-act=clear]'); for (const n of song) await tap(`[data-pipe="${n}"]`); };
-  window.__t = { wait, $, idle, tap, pipe };
+  const pipeFirst = async (song) => { await tap('[data-comp-act=clear]'); const c = window.__see.F.fv.comp; for (let i = 0; i < song.length; i++) if (!c.fixed[i]) await tap(`[data-pipe="${song[i]}"]`); }; // かけらの音は もう入っている
+  window.__t = { wait, $, idle, tap, pipe, pipeFirst };
 };
 // A：木1を通す
 const PLAY = async () => {
-  const { tap, pipe, $ } = window.__t; const G = window.__G; const S = () => window.__app.s; const out = []; let n = 0; const t0 = performance.now();
+  const { tap, pipe, pipeFirst, $ } = window.__t; const G = window.__G; const S = () => window.__app.s; const out = []; let n = 0; const t0 = performance.now();
   const songs = [[1, 3, 2], [4, 2, 5, 1], [3, 3, 1, 4], [5, 2, 2, 3], [1, 4, 5]];
   const setBirds = async (ids) => { for (let i = 0; i < ids.length; i++) { const now = window.__see.C.cv.ids[i]; if (!ids[i] || now === ids[i]) continue; await tap(`[data-pal="${ids[i]}"]`); } };
   for (; n < 400 && !S().dawn; n++) {
@@ -51,7 +52,7 @@ const PLAY = async () => {
     } else if (k === 'echo') {
       await tap('[data-act=echo]'); const full = G.friends(S()).length === 25; const ids = full ? G.treeOf(S()).echo.ids.at(-1) : G.chainers(S()); const slots = document.querySelectorAll('.perch').length; await tap('[data-act=unperch]'); await setBirds(ids.slice(0, slots)); await tap('[data-act=flow]'); out.push(`こだま ${S().echo.best}・かけら ${S().echo.got}・止まり木 ${slots}`); await tap('.lf.back'); if (full && S().echo.got < 3) throw new Error('かけらが出ない');
     } else if (k === 'first') {
-      await tap('[data-act=first]'); await pipe([1, 1, 1, 1, 1, 1, 1, 1]); await tap('[data-act=trysong]'); if (S().dawn) throw new Error('ちがう歌で朝が来た'); await window.__t.wait(200); out.push(`あてはまる歌 ${$('[data-fits]').textContent}`); await pipe(G.treeOf(S()).first); if (document.querySelectorAll('.mem.hit').length !== G.memos(S()).length) throw new Error('覚えと合わない所がある'); await tap('[data-act=trysong]');
+      await tap('[data-act=first]'); await pipeFirst([1, 1, 1, 1, 1, 1, 1, 1]); await tap('[data-act=trysong]'); if (S().dawn) throw new Error('ちがう歌で朝が来た'); await window.__t.wait(200); out.push(`あてはまる歌 ${$('[data-fits]').textContent}`); await pipeFirst(G.treeOf(S()).first); if (document.querySelectorAll('.mem.hit').length !== G.memos(S()).length) throw new Error('覚えと合わない所がある'); await tap('[data-act=trysong]');
     } else throw new Error(`知らない用事 ${k}`);
   }
   return { dawn: S().dawn, n, berries: G.berries(S()), songs: S().songs, friends: G.friends(S()).length, buds: S().buds.filter((b) => b.open).length, out };
@@ -82,6 +83,21 @@ async function runB() {
   await p.open('?test=play'); ok('B ヒントの続けた2回押しは 1回分。文は 歌った後も 残る', await ev(async () => { const { $, tap, pipe, idle } = window.__t; const S = () => window.__app.s.birds[window.__see.L.view.id]; $('[data-act=hint]').click(); $('[data-act=hint]').click(); await idle(); const one = S().hints === 1; const text = $('.say').textContent; await pipe([1, 1, 2]); await tap('[data-act=sing]'); await tap('.lf.back'); await tap(`[data-act="bird:${window.__see.L.view.id}"]`); return one && text.startsWith('ヒント：') && $('.say').textContent === text; }));
   await p.open('?test=first'); await sleep(500); ok('B 大きさを変えても あてはまる歌の数が もどる', await ev(async () => { const { $, wait } = window.__t; const a = $('[data-fits]').textContent; window.dispatchEvent(new Event('resize')); await wait(700); return a !== '…' && $('[data-fits]').textContent === a; }));
   await p.open('?test=empty'); ok('B 歌の途中で大きさを変えても 返しの音が全部見える', await ev(async () => { const { $, wait, pipe, idle } = window.__t; await pipe([1, 2, 3, 4, 5]); $('[data-act=sing]').click(); window.dispatchEvent(new Event('resize')); await wait(260); await idle(); await wait(200); return !document.querySelector('.strip.wait, .strip.new') && document.querySelectorAll('.strip .out .nt').length === 5; }));
+  // 人の感想（12/24）：音を外せない。どの大きさでも「消す」「空に」が見えて、押す・もう一度押す・右クリックで外れる
+  for (const [w, h] of [[1920, 1080], [1366, 657], [1024, 768], [812, 375], [375, 812]]) {
+    await p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 500 });
+    await p.open('?test=tree4'); ok(`B ${w}×${h} 木の実の残りが 右の札に隠れない`, await ev(() => { const a = document.querySelector('.count').getBoundingClientRect(); return document.querySelector('.count small').getBoundingClientRect().width > 0 && [...document.querySelectorAll('.rope button')].every((b) => { const r = b.getBoundingClientRect(); return !r.width || r.left >= a.right || r.right <= a.left || r.top >= a.bottom || r.bottom <= a.top; }); }));
+    for (const sc of ['empty', 'first']) { await p.open('?test=' + sc); ok(`B ${w}×${h} ${sc}：音を外せる`, await ev(async () => {
+      const { $, wait } = window.__t; const c = window.__see.L.view.comp && document.body.dataset.screen === 'listen' ? window.__see.L.view.comp : window.__see.F.fv.comp; const n = () => c.notes.filter(Boolean).length;
+      c.set([1, 2, 3, 4, 5, 1, 2, 3]); const full = n(); const see = (e) => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); const x = r.left + r.width / 2; const y = r.top + r.height / 2; const t = document.elementFromPoint(x, y); return r.width > 20 && r.height > 20 && t && (e === t || e.contains(t)); };
+      if (!see($('[data-comp-act=back]')) || !see($('[data-comp-act=clear]'))) return false;
+      const slot = (i) => $(`[data-slot="${i}"]`); const hit = (e, type) => e.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+      hit(slot(1), 'click'); if (!document.querySelector('.del')) return false; hit(slot(1), 'click'); if (n() !== full - 1) return false;
+      hit(slot(0), 'contextmenu'); if (n() !== full - 2) return false; $('[data-comp-act=back]').click(); if (n() !== full - 3) return false; $('[data-comp-act=clear]').click(); await wait(20); return n() === 0;
+    })); }
+  }
+  await p.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 657, deviceScaleFactor: 1, mobile: false });
+  await p.open('?test=firstshard'); ok('B かけらの音は 場所が見え、消しても残り、外した所は空きのまま', await ev(async () => { const { $, wait } = window.__t; const c = window.__see.F.fv.comp; const at = Object.keys(c.fixed); $('[data-comp-act=clear]').click(); await wait(20); if (at.length !== 2 || c.notes.filter(Boolean).length !== 2 || document.querySelectorAll('.shardm').length !== 2) return false; c.set([1, 1, 1, 1, 1, 1, 1, 1]); const free = [0, 1, 2, 3, 4, 5, 6, 7].find((i) => !c.fixed[i]); c.drop(free); return c.notes[free] === 0 && c.notes.filter(Boolean).length === 7; }));
   await p.open('?test=empty');
   for (const k of ['1', '3', '5', 'Backspace', '2']) await key(k); ok('B キーで 1・3・2 が入る', await ev(() => window.__see.L.view.comp.notes.join('') === '132'));
   await key('Enter'); await ev(() => window.__t.idle()); ok('B Enter で 歌を聞かせる', await ev(() => window.__app.s.birds.suzume.log.length === 1));

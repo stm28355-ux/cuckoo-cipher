@@ -70,3 +70,8 @@ test('同じ歌をもう一度：木の実は食べず、紙は1枚のまま一�
 });
 test('霧のヒント：全部の鳥を見せた後は、木の実を払わせない', () => { let s = G.newGame(1); s = { ...s, owls: s.owls.map((o) => ({ ...o, known: true })), buds: s.buds.map((b) => ({ ...b, open: true })) }; const k = G.treeOf(s).fogs[2].chain.length; for (let i = 0; i < k + 3; i++) s = G.hint(s, 'fog', 2).s; assert.equal(s.fogs[2].hints, k); assert.equal(G.fogShown(s, 2), k); });
 test('ヒントの文：どの癖にも ある', () => { for (const f of FAMILIES) for (const v of f.variants) assert.ok(hintOf(f.id, v.key).length > 4); });
+test('ふくろうの確かめ：答えの並びが 左右・順番で偏らない', () => {
+  const at = Array(6).fill(0); const pats = new Set(); const count = new Set(); let n = 0; const songs = [[1, 3, 2], [4, 2, 5, 1], [3, 3, 1, 4], [5, 2, 2, 3], [1, 4, 5], [2, 2]];
+  for (const t of TREES) for (let o = 0; o < 5; o++) for (let k = 3; k <= 6; k++) { let s = G.newGame(t.no); s = { ...s, owls: s.owls.map((x, i) => (i < o ? { ...x, known: true } : x)) }; for (const x of songs.slice(0, k)) s = G.sing(s, 'owl', o, x).s; const q = G.beginExam(s, 'owl', o).exam.qs.map((x) => (x.out ? 1 : 0)); q.forEach((v, i) => { at[i] += v; }); pats.add(q.join('')); count.add(q.reduce((a, b) => a + b, 0)); n++; }
+  for (const x of at) assert.ok(x / n > 0.3 && x / n < 0.7, at.map((v) => (v / n).toFixed(2)).join(' ')); assert.ok(pats.size > 15, `${pats.size}通り`); assert.ok(count.size >= 3 && !count.has(0) && !count.has(6), [...count].join());
+});

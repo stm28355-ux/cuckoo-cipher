@@ -77,7 +77,7 @@ export function pickExam({ hyps, truth, log, seed, n = 3, make = (s) => ({ in: s
   const pool = songPool(rand, { n: 240, min: 3, max: balance ? 6 : 5, ear }).filter((s) => !seen.has(keyOf(s)));
   const out = [];
   let prev = log.at(-1)?.q.in;
-  let yes = 0;
+  let yes = 0; const want3 = balance ? [2, 3, 3, 4][Math.floor(rand() * 4)] : 0; // うなずく歌の数も、いつも半分にはしない
   for (let i = 0; i < n; i++) {
     let best = null;
     for (const s of pool) {
@@ -87,7 +87,7 @@ export function pickExam({ hyps, truth, log, seed, n = 3, make = (s) => ({ in: s
       if (Array.isArray(t) && (t.length < 1 || t.length > maxOut)) continue;
       const killed = left.reduce((a, h) => a + (eq(askOf(h)(q), t) ? 0 : 1), 0);
       let v = killed * 10 + rand() * 4;
-      if (Array.isArray(t)) { if (!same(t, q.in)) v += 6; if (same(t, [...q.in].reverse())) v -= 2; } else if (balance) { const want = yes * 2 <= i; if (t === want) v += 12; }
+      if (Array.isArray(t)) { if (!same(t, q.in)) v += 6; if (same(t, [...q.in].reverse())) v -= 2; } else if (balance) { const want = yes * n < want3 * (i + 1); if (t === want) v += 40; }
       if (!best || v > best.v) best = { v, q, t };
     }
     if (!best) break;
@@ -96,7 +96,8 @@ export function pickExam({ hyps, truth, log, seed, n = 3, make = (s) => ({ in: s
     left = left.filter((h) => eq(askOf(h)(best.q), best.t));
     prev = best.q.in;
   }
-  return out;
+  // ○×の確かめは、選んだ順のままだと ○×○× と並び、2列の画面で左が全部 ○ になる。必ず混ぜる
+  return balance ? shuffle(rand, out) : out;
 }
 
 // 次に試すとよい歌：残っている考えの答えが、一番ばらける歌

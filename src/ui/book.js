@@ -19,14 +19,14 @@ export function openBook(tab, el) { $ = el; if (tab) bk.tab = tab; render(); }
 // 遊び方：絵と、短い文（3行まで）
 export const HOW = [
   { id: 'cycle', name: '歌を聞かせる', fig: () => `<div class="fg">${st([1, 3, 5])}${ar}<span class="fb">${birdSvg('suzume')}</span>${ar}${st([5, 3, 1])}</div>`, text: ['笛で 6音までの歌を作り 鳥に聞かせる', '鳥は 自分の癖をつけて 歌い返す'] },
-  { id: 'compare', name: '見くらべる', fig: () => `<div class="fg two">${st([2, 4, 4])}${ar}${st([4, 4, 2])}</div><div class="fg two">${st([2, 4, 1])}${ar}${st([1, 4, 2])}</div>`, text: ['前の歌を 1音だけ変えて もう一度', '紙を押すと その歌が 笛にもどる'] },
+  { id: 'compare', name: '見くらべる', fig: () => `<div class="fg two">${st([2, 4, 4])}${ar}${st([4, 4, 2])}</div><div class="fg two">${st([2, 4, 1])}${ar}${st([1, 4, 2])}</div>`, text: ['前の歌を 1音だけ変えて もう一度', '紙を押すと その歌が 笛にもどる', '音を押すと えらべる。もう一度押すと 外れる'] },
   { id: 'ear', name: '鳥の耳', fig: () => `<div class="fg earfig">${new Composer({ ear: { pipes: [1, 3, 5] } }).html().match(/<button class="pipe[\s\S]*?<\/button>/g).map((x) => x.replace('<button', '<span').replace('</button>', '</span>').replace(/data-pipe="\d"|disabled/g, '')).join('')}</div>`, text: ['鳥によって 聞いてくれる歌が 決まっている', '管に葉がつまる・3音まで・同じ管は1回まで', '友だちになると どんな歌でも聞く'] },
   { id: 'exam', name: '見抜いた！', fig: () => `<div class="fg"><span class="fb">${birdSvg('mejiro')}</span>${st([1, 2, 2, 5])}${ar}<b class="qm">？</b></div>`, text: ['知らない歌の返しを 全部当てると 友だちになる', 'まだ試していない所を 聞かれる'] },
   { id: 'berry', name: '木の実', fig: () => `<div class="fg">${[1, 1, 1, 0, 0].map((x) => `<span class="bb">${berrySvg(!!x)}</span>`).join('')}</div>`, text: ['1曲で1つ へる。はずすと2つ、ヒントも2つ', '残りが もらえる。なくなっても 歌は聞ける', '集めると こだま谷の 止まり木が ふえる'] },
   { id: 'bud', name: 'つぼみ', fig: () => `<div class="fg">${st([1, 2, 3])}<span class="fb">${birdSvg('suzume')}</span><span class="fb">${birdSvg('shijukara')}</span><span class="ff">${budSvg(0)}</span></div>`, text: ['友だちを並べ 左の歌を 右の歌にすると 咲く', '歌は 左から伝わる。順番で 答えが変わる', '木の実3つ。ヒントを使うと 1つ'] },
   { id: 'owl', name: '門番の ふくろう', fig: () => `<div class="fg"><span class="fb">${owlSvg(1)}</span><b class="yn y">${icon('ok')}</b><b class="yn n">${icon('no')}</b></div>`, text: ['うなずくか 首をふるだけ', 'どんな歌が好きか 見抜くと 上へ登れる'] },
   { id: 'fog', name: '霧の群れ', fig: () => `<div class="fg"><span class="fw">${fogSvg()}</span></div>`, text: ['知っている鳥が 霧の中に並んでいる', '最後の返事だけ聞いて だれが どの順か当てる'] },
-  { id: 'echo', name: 'こだま谷', fig: () => `<div class="fg">${st([1, 2, 3, 3, 1])}${ar}<b class="calc">1 ＋ 2×2 ＋ 3×3 ＋ 3×4 ＋ 1</b></div>`, text: ['低くならずに続くほど 1音の重みが上がる', '大きく ひびくと かけらが 返ってくる', 'かけらは はじまりの歌の 1音'] },
+  { id: 'echo', name: 'こだま谷', fig: () => `<div class="fg">${st([1, 2, 3, 3, 1])}${ar}<b class="calc">1 ＋ 2×2 ＋ 3×3 ＋ 3×4 ＋ 1</b></div>`, text: ['低くならずに続くほど 1音の重みが上がる', '大きく ひびくと かけらが 返ってくる', 'かけらは はじまりの歌の 1音。場所も分かる'] },
   { id: 'memo', name: '覚え', fig: () => `<div class="fg"><span class="fb">${birdSvg('kawasemi')}</span>${icon('sun')}${st([1, 2, 3, 3, 5])}</div>`, text: ['はじまりの歌を その鳥の癖で 歌った物', '太陽の印の 鳥・ふくろう・霧の群れが 覚えている'] },
   { id: 'first', name: 'はじまりの歌', fig: () => `<div class="fg"><span class="ff">${sunSvg()}</span><svg width="210" height="60" viewBox="0 0 210 60">${Array.from({ length: 8 }, (_, i) => (i % 3 ? `<circle cx="${14 + i * 26}" cy="30" r="4" fill="#b79a7a"/>` : noteG([3, 5, 2][i / 3], 14 + i * 26, 30, 11))).join('')}</svg></div>`, text: ['てっぺんで 8音の歌を 思い出すと 朝が来る', '覚えから 元の歌を たどる。いつ試してもよい'] },
 ];

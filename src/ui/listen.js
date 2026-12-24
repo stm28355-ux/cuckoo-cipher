@@ -92,7 +92,7 @@ function workHtml() {
   if (view.card || (p.known && !view.again)) return `${ruleCard(view.kind, view.id)}<div class="btns"><button class="lf main" data-act="back"><span>木へもどる</span></button><button class="lf sub" data-act="again"><span>また歌を聞かせる</span></button></div>`;
   if (isFog() && view.mode === 'row') return `${chainHtml({ k: G.treeOf(s).fogs[view.id].chain.length, ids: view.ids, small: true })}<div class="btns"><button class="lf main" data-act="fogguess"><span>この並びだ！</span></button><button class="lf sub" data-act="mode:try"><span>歌を聞かせる</span></button></div>${paletteHtml(view.ids)}`;
   const mimic = view.kind === 'bird' && FAM[view.id].mimic;
-  return `${mimic ? `<div class="byline"><b>前にとまる鳥</b><button class="bybtn" data-act="by">${view.by ? birdSvg(view.by) + `<span>${FAM[view.by].name}<i class="tag">${G.varOf(s, view.by).tag}</i></span>` : ''}</button></div>` : ''}${view.comp.html()}<div class="btns"><button class="lf main" data-act="sing"><span>歌を聞かせる</span></button>${p.known ? '' : isFog() ? '<button class="lf hot" data-act="mode:row"><span>並びを当てる</span></button>' : '<button class="lf hot" data-act="exam"><span>見抜いた！</span></button>'}${p.known ? '<button class="lf sub" data-act="card"><span>癖を見る</span></button>' : `<button class="lf sub" data-act="hint" ${fogAll() ? 'disabled' : ''}><span>${icon('hint')}ヒント${fogAll() || G.hintFree(s, view.kind, view.id) ? '' : `<i class="cost">${berrySvg(true)}−2</i>`}</span></button>${p.hints >= 2 ? '<button class="lf sub giveup" data-act="giveup"><span>答えを見る</span></button>' : ''}`}</div>`;
+  return `${mimic ? `<div class="byline"><b>前にとまる鳥</b><button class="bybtn" data-act="by">${view.by ? birdSvg(view.by) + `<span>${FAM[view.by].name}<i class="tag">${G.varOf(s, view.by).tag}</i></span>` : ''}</button></div>` : ''}${view.comp.html()}<div class="btns"><button class="lf main" data-act="sing"><span>歌を聞かせる</span></button>${p.known ? '' : isFog() ? '<button class="lf hot" data-act="mode:row"><span>並びを当てる</span></button>' : '<button class="lf hot" data-act="exam"><span>見抜いた！</span></button>'}${p.known ? '<button class="lf sub" data-act="card"><span>癖を見る</span></button>' : `<button class="lf sub" data-act="hint" ${fogAll() ? 'disabled' : ''}><span>${icon('hint')}ヒント${fogAll() || G.hintFree(s, view.kind, view.id) || !G.basketLeft(view.kind, p) ? '' : `<i class="cost">${berrySvg(true)}−2</i>`}</span></button>${p.hints >= 2 ? '<button class="lf sub giveup" data-act="giveup"><span>答えを見る</span></button>' : ''}`}</div>`;
 }
 export function render() {
   if (!$ || !view.kind) return;
@@ -164,7 +164,7 @@ export async function doSort() {
   if (r.ok) return learned();
   view.mode = 'try'; view.msg = `${r.right.filter((x) => !x).length}つ ちがった。答えは 右に 足したよ`; play('wrong'); view.comp = tryComp(); render(); act('shaking', 600);
 }
-function learned() { view.mode = 'try'; view.card = true; view.msg = view.kind === 'owl' ? '通ってよし。上の枝へ どうぞ' : view.kind === 'fog' ? '霧が 晴れた' : '友だちになった！'; render(); play('friend'); act('joy', 1200); petals($.querySelector('.actor'), 'party'); }
+function learned() { view.mode = 'try'; view.card = true; view.msg = view.kind === 'owl' ? '通ってよし。上の枝へ どうぞ' : view.kind === 'fog' ? '霧が 晴れた' : '友だちになった！'; if (P().got) view.msg += `。木の実を ${P().got}こ もらった`; render(); play('friend'); act('joy', 1200); petals($.querySelector('.actor'), 'party'); }
 let hintAt = -1e9;
 export function doHint() {
   const now = performance.now(); if (busy() || now - hintAt < 900) return; hintAt = now; // 続けて押しても 2回分は払わない

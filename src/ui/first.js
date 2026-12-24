@@ -20,8 +20,8 @@ const tag = (m) => (m.type === 'bird' ? G.varOf(app.s, m.id).tag : m.type === 'o
 // 歌の形が残る覚え（鳥・霧）を上に、うなずくだけのふくろうを下に
 const order = (s) => { const w = { fog: 0, bird: 0, owl: 1 }; return [...G.memos(s)].sort((a, b) => w[a.type] - w[b.type]); };
 export function openFirst(el) {
-  $ = el; const ghosts = Object.fromEntries(G.shards(app.s).map((x) => [x.at, x.note])); fv.msg = '';
-  fv.comp = new Composer({ max: FIRST_LEN, notes: app.s.dawn ? G.treeOf(app.s).first : app.s.first, ghosts, onChange: () => { app.s.first = [...fv.comp.notes]; persist(); live(); } });
+  $ = el; const fixed = Object.fromEntries(G.shards(app.s).map((x) => [x.at, x.note])); fv.msg = '';
+  fv.comp = new Composer({ max: FIRST_LEN, notes: app.s.dawn ? G.treeOf(app.s).first : app.s.first, fixed, holes: true, onChange: () => { app.s.first = [...fv.comp.notes]; persist(); live(); } });
   render();
 }
 // あてはまる歌の数。数えるのに少しかかるので、描いた後に
@@ -37,11 +37,11 @@ export function render() {
 }
 // 今の歌を、それぞれの癖で歌うとどうなるか
 function live() {
-  if (!$) return; const n = fv.comp.notes; const b = $.querySelector('[data-act=trysong]'); if (b) b.toggleAttribute('disabled', n.length < FIRST_LEN);
+  if (!$) return; const n = fv.comp.notes.filter(Boolean); const b = $.querySelector('[data-act=trysong]'); if (b) b.toggleAttribute('disabled', !fv.comp.full);
   order(app.s).forEach((m, i) => { const el = $.querySelector(`[data-mem="${i}"]`); if (!el) return; const full = n.length === FIRST_LEN; const now = n.length ? G.recall(app.s, m, n) : null; el.classList.toggle('hit', full && G.agrees(app.s, m, n)); el.querySelector('.now').innerHTML = now === null || Array.isArray(now) === false ? (full ? `<b class="yn ${now ? 'y' : 'n'}">${icon(now ? 'ok' : 'no')}${now ? 'うなずく' : '首をふる'}</b>` : '') : strip(now); });
 }
 export async function trySong() {
-  if (busy() || fv.comp.notes.length < FIRST_LEN) return; const song = [...fv.comp.notes]; const r = G.tryFirst(app.s, song); set(r.s); const b = 230;
+  if (busy() || !fv.comp.full) return; const song = [...fv.comp.notes]; const r = G.tryFirst(app.s, song); set(r.s); const b = 230;
   const items = song.map((p, i) => ({ at: i * b, fn: (fast) => { if (!fast) { noteSound(p, 'flute', 0.3); if (r.ok) noteSound(p, 'kakko', 0.3); } $.querySelectorAll('.comp-staff .nt')[i]?.classList.add('pop'); } }));
   const t0 = song.length * b + 160; const at = order(app.s); r.list.forEach((x) => { x.i = at.findIndex((m) => m.type === x.type && m.id === x.id); }); [...r.list].sort((a, b) => a.i - b.i).forEach((m, i) => items.push({ at: t0 + i * 110, fn: (fast) => { if (!fast) play(m.ok ? 'berry' : 'shake'); const el = $.querySelector(`[data-mem="${i}"]`); el?.classList.remove('nodm', 'shakem'); void el?.getBoundingClientRect(); el?.classList.add(m.ok ? 'nodm' : 'shakem'); } })); items.push({ at: t0 + r.list.length * 110 + 260, fn: () => {} }); await timeline(items); if (!$.querySelector('.firstv')) return r.ok ? 'dawn' : null;
   if (r.ok) return 'dawn';
